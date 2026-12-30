@@ -132,7 +132,7 @@ let jaguarMesh = null; const jaguarParts = { legs: [] };
 let jaguarPhase = 0, jaguarX = 0;
 let camY = 6.1; // altura suave da câmera (o tremor entra por cima, sem acumular)
 let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
-const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [], mountains = [];
+const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [], mountains = [], distantTrees = [], horizonMats = [];
 
 // ---- texturas desenhadas em canvas (bonito sem pesar: nada de arquivo)
 let _seed = 7;
@@ -338,6 +338,114 @@ function buildTextures() {
     }
   });
   TEX.cloud.wrapS = TEX.cloud.wrapT = THREE.ClampToEdgeWrapping;
+  // cordilheira ao fundo: três cristas desenhadas (longe azulada e com
+  // névoa, perto verde-escura) num plano só — fecha o horizonte sem 3D.
+  // Sem fog no material: a névoa já está pintada na textura, senão a
+  // montanha some no fog igual os cones antigos sumiam.
+  TEX.mountainRange = canvasTex(1024, 320, (cx, w, h) => {
+    cx.clearRect(0, 0, w, h);
+    const ridge = (peakMin, peakMax, top, bottom, alpha) => {
+      const pts = []; let x = -50;
+      while (x < w + 50) { pts.push([x, peakMin + rnd() * (peakMax - peakMin)]); x += 55 + rnd() * 78; }
+      const g = cx.createLinearGradient(0, peakMin, 0, h);
+      g.addColorStop(0, top); g.addColorStop(1, bottom);
+      cx.globalAlpha = alpha; cx.fillStyle = g;
+      cx.beginPath(); cx.moveTo(-50, h);
+      pts.forEach((pt) => cx.lineTo(pt[0], pt[1]));
+      cx.lineTo(w + 50, h); cx.closePath(); cx.fill();
+      // facetas de luz/sombra nas encostas
+      for (let i = 0; i + 1 < pts.length; i++) {
+        cx.fillStyle = i % 2 ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.09)';
+        cx.beginPath();
+        cx.moveTo(pts[i][0], pts[i][1]); cx.lineTo(pts[i + 1][0], pts[i + 1][1]);
+        cx.lineTo((pts[i][0] + pts[i + 1][0]) / 2, h); cx.closePath(); cx.fill();
+      }
+      cx.globalAlpha = 1;
+    };
+    ridge(52, 138, '#8db2bc', '#5d8a7d', 0.82);   // crista longe, azulada
+    ridge(112, 205, '#55836b', '#38634e', 0.93);  // crista do meio
+    ridge(184, 262, '#356347', '#21452f', 1);     // crista perto, verde
+    for (let i = 0; i < 900; i++) { // mata salpicada nas encostas baixas
+      cx.fillStyle = ['rgba(24,64,36,.55)', 'rgba(46,104,58,.5)', 'rgba(90,140,84,.45)'][i % 3];
+      const y = 185 + Math.pow(rnd(), 0.65) * (h - 190);
+      cx.beginPath(); cx.ellipse(rnd() * w, y, 3 + rnd() * 7, 2 + rnd() * 4, 0, 0, 7); cx.fill();
+    }
+    [168, 228].forEach((y) => { // faixas de névoa entre as cristas
+      const g = cx.createLinearGradient(0, y - 16, 0, y + 16);
+      g.addColorStop(0, 'rgba(235,246,250,0)'); g.addColorStop(0.5, 'rgba(235,246,250,.34)');
+      g.addColorStop(1, 'rgba(235,246,250,0)');
+      cx.fillStyle = g; cx.fillRect(0, y - 16, w, 32);
+    });
+  });
+  TEX.mountainRange.wrapS = TEX.mountainRange.wrapT = THREE.ClampToEdgeWrapping;
+  // faixa de mata distante (silhueta): fileiras de copas em três tons,
+  // a de trás mais azulada de névoa. Um plano fecha o fundo da pista.
+  TEX.distantForest = canvasTex(1024, 256, (cx, w, h) => {
+    cx.clearRect(0, 0, w, h);
+    const row = (baseY, rMin, rMax, step, canopy, trunk, alpha) => {
+      cx.globalAlpha = alpha;
+      for (let x = -30; x < w + 30; x += step * (0.75 + rnd() * 0.5)) {
+        const r = rMin + rnd() * (rMax - rMin), cy = baseY - r * 0.62;
+        cx.fillStyle = trunk; cx.fillRect(x - 3, cy, 6, h - cy);
+        cx.fillStyle = canopy;
+        for (let j = 0; j < 6; j++) {
+          cx.beginPath();
+          cx.arc(x + (rnd() - 0.5) * r * 1.25, cy + (rnd() - 0.5) * r * 0.55,
+            r * (0.42 + rnd() * 0.3), 0, 7);
+          cx.fill();
+        }
+      }
+      cx.globalAlpha = 1;
+    };
+    row(150, 25, 43, 34, '#719b7e', '#5b7a63', 0.78); // longe, com névoa
+    row(190, 33, 55, 42, '#477a52', '#3c5a3e', 0.92); // meio
+    const g = cx.createLinearGradient(0, 205, 0, h);   // mato fechado embaixo
+    g.addColorStop(0, 'rgba(32,74,42,0)'); g.addColorStop(0.45, 'rgba(32,74,42,.92)');
+    g.addColorStop(1, '#1e4628');
+    cx.fillStyle = g; cx.fillRect(0, 205, w, h - 205);
+    row(230, 41, 67, 52, '#2c5a38', '#2e4a2c', 1);     // perto, escura
+  });
+  TEX.distantForest.wrapS = TEX.distantForest.wrapT = THREE.ClampToEdgeWrapping;
+  // moita de árvores fictícias 2D (billboard): copas desenhadas com
+  // troncos e mato embaixo; a mesma textura serve pros dois lados da
+  // pista, espelhada e com tons variados — leve, sem árvore 3D longe.
+  TEX.treeClump = canvasTex(512, 320, (cx, w, h) => {
+    cx.clearRect(0, 0, w, h);
+    const greens = ['#2e6b34', '#3c7f3e', '#4c9448', '#27602e', '#5da653'];
+    [[78, 302, 148], [168, 308, 205], [262, 302, 238], [358, 308, 192], [448, 302, 146]]
+      .forEach((tree) => {
+        const tx = tree[0], base = tree[1], th = tree[2], topY = base - th;
+        cx.fillStyle = '#5d3d1e'; // tronco afunilando
+        cx.beginPath();
+        cx.moveTo(tx - 8, base); cx.lineTo(tx - 3, topY + th * 0.42);
+        cx.lineTo(tx + 3, topY + th * 0.42); cx.lineTo(tx + 8, base);
+        cx.closePath(); cx.fill();
+        cx.strokeStyle = '#5d3d1e'; cx.lineWidth = 6; cx.lineCap = 'round';
+        [[-0.34, 0.3], [0.34, 0.26], [-0.2, 0.16], [0.22, 0.12]].forEach((br) => {
+          cx.beginPath(); cx.moveTo(tx, topY + th * 0.44);
+          cx.lineTo(tx + br[0] * th * 0.55, topY + th * br[1]); cx.stroke();
+        });
+        for (let j = 0; j < 30; j++) { // copa em bolotas de folha
+          const a = rnd() * Math.PI * 2, d = Math.pow(rnd(), 0.6);
+          const bx = tx + Math.cos(a) * d * th * 0.34;
+          const by = topY + th * 0.2 + Math.sin(a) * d * th * 0.2;
+          cx.fillStyle = greens[Math.floor(rnd() * greens.length)];
+          cx.beginPath(); cx.arc(bx, by, th * (0.09 + rnd() * 0.075), 0, 7); cx.fill();
+        }
+        for (let j = 0; j < 12; j++) { // brilho do sol no topo da copa
+          cx.fillStyle = 'rgba(150,214,120,.55)';
+          cx.beginPath();
+          cx.arc(tx + (rnd() - 0.5) * th * 0.5, topY + th * (0.02 + rnd() * 0.16),
+            th * (0.035 + rnd() * 0.04), 0, 7);
+          cx.fill();
+        }
+      });
+    for (let x = 6; x < w; x += 17) { // mato fechado no pé das árvores
+      cx.fillStyle = greens[Math.floor(rnd() * greens.length)];
+      cx.beginPath(); cx.ellipse(x, h - 12 - rnd() * 12, 22 + rnd() * 16, 15 + rnd() * 9, 0, 0, 7); cx.fill();
+    }
+  });
+  TEX.treeClump.wrapS = TEX.treeClump.wrapT = THREE.ClampToEdgeWrapping;
 }
 function texMat(tex, color) {
   return new THREE.MeshLambertMaterial({ map: tex, color: color === undefined ? 0xffffff : color });
@@ -421,8 +529,6 @@ function placeCloud(c, initialZ) { // (re)nasce lá no fundo, sorteando tudo
   c.rotation.z = (Math.random() - 0.5) * 0.06;
 }
 function updateClouds(dt, move) {
-  for (const m of mountains) // montanha é horizonte: só acompanha a curva
-    m.position.x = m.userData.baseX + curveOffset(m.position.z) * 0.55;
   for (const c of clouds) {
     const u = c.userData, L = u.layer;
     u.baseX += u.drift * dt; // ventinho de lado, mesmo parado no menu
@@ -441,6 +547,88 @@ function updateClouds(dt, move) {
       (L.endZ - c.position.z) / (L.endZ - L.fadeOutZ)));
     c.material.opacity = u.baseOpacity * Math.min(fadeIn, fadeOut);
     c.visible = c.material.opacity > 0.01;
+  }
+}
+// ---- horizonte fechado: montanhas lá ao fundo + mata distante
+// O campo de visão ficava aberto/vazio lá longe. Agora: cordilheira em
+// dois planos desenhados, faixa de mata em silhueta fechando o fundo da
+// pista e fileiras de árvores fictícias 2D (billboards com textura em
+// canvas) dos dois lados, entre as árvores 3D de perto e as montanhas.
+// Poucos planos com textura compartilhada: não pesa no celular. Tudo
+// acompanha a curva (perto dobra mais, montanha quase nada) e escurece
+// junto na mata fechada (blendZone tinge os materiais do horizonte).
+function horizonMat(tex, kind, opacity, cutout) {
+  const m = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, opacity: opacity === undefined ? 1 : opacity,
+    depthWrite: !!cutout, fog: false, side: THREE.DoubleSide
+  });
+  if (cutout) m.alphaTest = 0.06;
+  horizonMats.push({ mat: m, kind, base: m.color.clone(), tmp: new THREE.Color() });
+  return m;
+}
+function placeDistantTree(m, z) { // (re)nasce lá no fundo, sorteando tamanho/lado
+  const u = m.userData;
+  if (z !== undefined) m.position.z = z;
+  u.absX = u.xMin + Math.random() * (u.xMax - u.xMin);
+  const w = u.wMin + Math.random() * (u.wMax - u.wMin);
+  const h = u.hMin + Math.random() * (u.hMax - u.hMin);
+  u.flip = Math.random() < 0.5 ? -1 : 1; // mesma textura, espelhada
+  m.scale.set(w * u.flip, h, 1);
+  m.position.y = h / 2 - 0.4;
+}
+function buildHorizon() {
+  const layers = [
+    // cordilheira longe e perto (a perto espelhada, pra não repetir)
+    { tex: TEX.mountainRange, kind: 'mountain', w: 300, h: 46, y: 16.5, z: -132, flip: 1, opacity: 0.94, curve: 0.26, order: -4 },
+    { tex: TEX.mountainRange, kind: 'mountain', w: 262, h: 34, y: 12, z: -116, flip: -1, opacity: 0.97, curve: 0.36, order: -3 },
+    // faixa de mata fechando o fundo, em duas profundidades
+    { tex: TEX.distantForest, kind: 'forest', w: 244, h: 20, y: 6.8, z: -102, flip: 1, opacity: 0.96, curve: 0.48, order: -2 },
+    { tex: TEX.distantForest, kind: 'forest', w: 224, h: 15, y: 4.8, z: -94, flip: -1, opacity: 1, curve: 0.58, order: -1 }
+  ];
+  layers.forEach((L) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(L.w, L.h),
+      horizonMat(L.tex, L.kind, L.opacity, false));
+    m.scale.x = L.flip;
+    m.position.set(0, L.y, L.z);
+    m.renderOrder = L.order; // atrás das nuvens e do cenário
+    m.userData.curve = L.curve;
+    scene.add(m); mountains.push(m);
+  });
+  // árvores distantes 2D dos dois lados: fileira de dentro e de fora,
+  // reciclando com o movimento em parallax (longe anda mais devagar).
+  // As árvores 3D continuam só perto da pista, como já estavam.
+  const clumpGeo = new THREE.PlaneGeometry(1, 1); // tamanho vem do scale
+  const clumpMats = [0xffffff, 0xdcefd2, 0xbcd8ae].map((tint) => {
+    const m = horizonMat(TEX.treeClump, 'forest', 1, true);
+    m.color.set(tint);
+    horizonMats[horizonMats.length - 1].base.set(tint); // tom próprio da fileira
+    return m;
+  });
+  const rows = [
+    { count: 8, step: 16, xMin: 14.5, xMax: 19, wMin: 11, wMax: 15, hMin: 7, hMax: 9.5, parallax: 0.86, startZ: 8 },
+    { count: 7, step: 19, xMin: 23, xMax: 31, wMin: 15, wMax: 21, hMin: 9, hMax: 13, parallax: 0.68, startZ: 4 }
+  ];
+  rows.forEach((row, ri) => {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < row.count; i++) {
+        const m = new THREE.Mesh(clumpGeo, clumpMats[(i + ri + (side > 0 ? 1 : 0)) % clumpMats.length]);
+        m.userData = { side, xMin: row.xMin, xMax: row.xMax, wMin: row.wMin, wMax: row.wMax,
+          hMin: row.hMin, hMax: row.hMax, parallax: row.parallax, span: row.count * row.step };
+        placeDistantTree(m, row.startZ - i * row.step - Math.random() * 5);
+        scene.add(m); distantTrees.push(m);
+      }
+    }
+  });
+  updateHorizon(0); // posição certa já no primeiro quadro
+}
+function updateHorizon(move) {
+  for (const m of mountains) // montanha/mata do fundo: só acompanha a curva
+    m.position.x = curveOffset(m.position.z) * m.userData.curve;
+  for (const m of distantTrees) {
+    const u = m.userData;
+    m.position.z += move * u.parallax; // vem contra, no ritmo da fileira
+    if (m.position.z > 14) { m.position.z -= u.span; placeDistantTree(m); } // recicla lá no fundo
+    m.position.x = u.side * u.absX + curveOffset(m.position.z) * 0.82;
   }
 }
 const clock = { last: performance.now() };
@@ -508,12 +696,8 @@ function initThree() {
   roadMesh.userData.basePos = roadGeo.attributes.position.array.slice();
   scene.add(roadMesh);
 
-  // montanhas ao fundo (horizonte) + nuvens em parallax vindo contra
-  for (let i = 0; i < 7; i++) {
-    const m = cone(16 + Math.random() * 12, 13 + Math.random() * 9, 0x4e7d5a, -52 + i * 17, 5, -118);
-    m.userData.baseX = m.position.x;
-    scene.add(m); mountains.push(m);
-  }
+  // horizonte fechado (montanhas + mata distante 2D) + nuvens em parallax
+  buildHorizon();
   const cloudGeo = new THREE.PlaneGeometry(1, 1); // tamanho vem do scale
   CLOUD_LAYERS.forEach((layer, li) => {
     for (let i = 0; i < layer.count; i++) {
@@ -642,15 +826,17 @@ function buildCompanions() {
   capyShadow.name = 'capy-shadow'; capyMesh.add(capyShadow);
   capyMesh.visible = false; scene.add(capyMesh);
 
-  // macaco da rosa: aparece no cipó do lado da pista e joga as cascas
+  // macaco da rosa: aparece no cipó do lado ESQUERDO da pista (a
+  // notificação do presente fica à direita, então ele não some atrás
+  // das palavras) e joga as cascas com o braço voltado pra pista
   monkeyMesh = new THREE.Group();
-  const branch = cyl(0.13, 0.18, 3.6, 0xffffff, 1.35, 0, -0.18);
-  branch.material = texMat(TEX.bark); branch.rotation.z = Math.PI / 2 - 0.08;
+  const branch = cyl(0.13, 0.18, 3.6, 0xffffff, -1.35, 0, -0.18);
+  branch.material = texMat(TEX.bark); branch.rotation.z = -(Math.PI / 2 - 0.08);
   monkeyMesh.add(branch);
-  const vine = cyl(0.045, 0.06, 6.4, 0x3e7d3a, 0.62, 3.25, -0.22);
-  vine.rotation.z = 0.07; monkeyMesh.add(vine);
-  [[2.35, 0.28, -0.2, 0.62], [2.85, 0.05, -0.3, 0.78], [0.78, 3.7, -0.2, 0.42],
-   [0.42, 4.65, -0.24, 0.5]].forEach((p) => {
+  const vine = cyl(0.045, 0.06, 6.4, 0x3e7d3a, -0.62, 3.25, -0.22);
+  vine.rotation.z = -0.07; monkeyMesh.add(vine);
+  [[-2.35, 0.28, -0.2, 0.62], [-2.85, 0.05, -0.3, 0.78], [-0.78, 3.7, -0.2, 0.42],
+   [-0.42, 4.65, -0.24, 0.5]].forEach((p) => {
     const leafBall = ball(p[3], 0xffffff, p[0], p[1], p[2]);
     leafBall.material = texMat(TEX.leaf); leafBall.scale.y = 0.72;
     monkeyMesh.add(leafBall);
@@ -684,13 +870,13 @@ function buildCompanions() {
   const mouth = box(0.3, 0.055, 0.04, 0x5d2f1d, 0, -0.29, 0.59);
   mouth.rotation.z = 0.08; mHead.add(mouth);
   mHead.add(box(0.2, 0.055, 0.035, 0xffffff, 0, -0.335, 0.585)); // dentinhos
-  // braço direito segurando o cipó; esquerdo é o braço de arremesso
-  const holdArm = new THREE.Group(); holdArm.position.set(0.48, 1.12, 0.05); monkeyBody.add(holdArm);
-  const holdUpper = cyl(0.11, 0.09, 1.0, 0x7a4a28, 0.1, 0.46, 0);
-  holdUpper.material = monkeyFur; holdUpper.rotation.z = -0.22; holdArm.add(holdUpper);
-  holdArm.add(ball(0.14, 0xe8bd8a, 0.21, 0.96, 0.02));
+  // braço esquerdo segurando o cipó; direito (pra pista) arremessa
+  const holdArm = new THREE.Group(); holdArm.position.set(-0.48, 1.12, 0.05); monkeyBody.add(holdArm);
+  const holdUpper = cyl(0.11, 0.09, 1.0, 0x7a4a28, -0.1, 0.46, 0);
+  holdUpper.material = monkeyFur; holdUpper.rotation.z = 0.22; holdArm.add(holdUpper);
+  holdArm.add(ball(0.14, 0xe8bd8a, -0.21, 0.96, 0.02));
   const throwArm = new THREE.Group();
-  throwArm.position.set(-0.5, 1.15, 0.14); monkeyParts.throwArm = throwArm; monkeyBody.add(throwArm);
+  throwArm.position.set(0.5, 1.15, 0.14); monkeyParts.throwArm = throwArm; monkeyBody.add(throwArm);
   const throwUpper = cyl(0.11, 0.09, 0.72, 0x7a4a28, 0, -0.34, 0);
   throwUpper.material = monkeyFur; throwArm.add(throwUpper);
   const throwFore = new THREE.Group(); throwFore.position.y = -0.66; throwArm.add(throwFore);
@@ -710,8 +896,8 @@ function buildCompanions() {
     foot.scale.set(0.85, 0.55, 1.45); legPivot.add(foot);
   });
   const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.28, 0.42, -0.34), new THREE.Vector3(0.78, 0.28, -0.48),
-    new THREE.Vector3(1.02, 0.72, -0.42), new THREE.Vector3(0.82, 1.12, -0.3)
+    new THREE.Vector3(-0.28, 0.42, -0.34), new THREE.Vector3(-0.78, 0.28, -0.48),
+    new THREE.Vector3(-1.02, 0.72, -0.42), new THREE.Vector3(-0.82, 1.12, -0.3)
   ]);
   const monkeyTail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 16, 0.065, 7), monkeyDark);
   monkeyParts.tail = monkeyTail; monkeyBody.add(monkeyTail);
@@ -1008,7 +1194,8 @@ function spawnObstacle(type, lane, z) {
   scene.add(o); obstacles.push(o);
   return o;
 }
-// Rosa: o macaco aparece pendurado no cipó ao lado da pista, mira e
+// Rosa: o macaco aparece pendurado no cipó do lado esquerdo da pista
+// (oposto à notificação do presente, que fica à direita), mira e
 // joga 5 cascas de banana uma por uma. Cada casca voa em arco da mão
 // dele até a faixa sorteada e só vira obstáculo quando pousa na pista.
 function startMonkeyThrow() {
@@ -1019,7 +1206,7 @@ function startMonkeyThrow() {
     z: -(38 + state.speed * 0.45) - i * 8,
     at: 0.72 + i * 0.58
   });
-  monkeyAnim = { t: 0, next: 0, targets, x: 7.4, y: 3.7, z: -21 };
+  monkeyAnim = { t: 0, next: 0, targets, x: -7.4, y: 3.7, z: -21 }; // lado esquerdo
   monkeyMesh.visible = true;
   if (monkeyParts.heldPeel) monkeyParts.heldPeel.visible = true; // já entra com casca na mão
   sfx.monkey();
@@ -1030,7 +1217,7 @@ function cancelMonkeyThrow() {
 }
 function throwBananaPeel(target) {
   const o = spawnObstacle('banana', target.lane, target.z);
-  const fromX = monkeyAnim.x - 0.55, fromY = monkeyAnim.y + 1.0, fromZ = monkeyAnim.z + 0.35;
+  const fromX = monkeyAnim.x + 0.55, fromY = monkeyAnim.y + 1.0, fromZ = monkeyAnim.z + 0.35;
   o.userData.hit = true; // voando ainda não derruba ninguém
   o.userData.flying = {
     t: 0, dur: 0.62, fromX, fromY, fromZ,
@@ -1051,33 +1238,33 @@ function updateMonkey(dt, t) {
   const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
   const lerp = (a, b, k) => a + (b - a) * k;
   const enterK = smooth(0, 0.65, at), exitK = smooth(4.15, 4.85, at);
-  let x = lerp(7.4, 4.05, enterK), y = lerp(3.7, 1.2, enterK), z = lerp(-21, -19.5, enterK);
-  x = lerp(x, 7.7, exitK); y = lerp(y, 4.1, exitK); z = lerp(z, -21, exitK);
+  let x = lerp(-7.4, -4.05, enterK), y = lerp(3.7, 1.2, enterK), z = lerp(-21, -19.5, enterK);
+  x = lerp(x, -7.7, exitK); y = lerp(y, 4.1, exitK); z = lerp(z, -21, exitK);
   if (at > 0.65 && at < 4.15) y += Math.abs(Math.sin(at * 7)) * 0.055; // pulinhos de travesso
   monkeyAnim.x = x; monkeyAnim.y = y; monkeyAnim.z = z;
   monkeyMesh.position.set(x + curveOffset(z), y, z);
-  monkeyMesh.rotation.y = curveYaw(z) - 0.16; // de frente pra câmera/corredor
-  monkeyMesh.rotation.z = Math.sin(at * 5.2) * 0.15 * (1 - enterK) +
-    Math.sin(at * 4.4) * 0.1 * exitK + Math.sin(t * 3.1) * 0.025;
-  if (monkeyParts.body) monkeyParts.body.rotation.z = Math.sin(at * 6.2) * 0.045;
+  monkeyMesh.rotation.y = curveYaw(z) + 0.16; // de frente pra câmera/corredor
+  monkeyMesh.rotation.z = -(Math.sin(at * 5.2) * 0.15 * (1 - enterK) +
+    Math.sin(at * 4.4) * 0.1 * exitK + Math.sin(t * 3.1) * 0.025);
+  if (monkeyParts.body) monkeyParts.body.rotation.z = -Math.sin(at * 6.2) * 0.045;
   if (monkeyParts.head) {
-    monkeyParts.head.rotation.z = Math.sin(at * 5.4) * 0.09;
-    monkeyParts.head.rotation.y = Math.sin(at * 2.7) * 0.12 - 0.08;
+    monkeyParts.head.rotation.z = -Math.sin(at * 5.4) * 0.09;
+    monkeyParts.head.rotation.y = -Math.sin(at * 2.7) * 0.12 + 0.08;
   }
   if (monkeyParts.tail) monkeyParts.tail.rotation.y = Math.sin(t * 4.2) * 0.16;
   // braço de arremesso: prepara pra trás com a casca na mão, solta no
   // instante do alvo e volta pra pegar a próxima
-  let armAngle = 0.22, held = true; // casca na mão até o arremesso
+  let armAngle = -0.22, held = true; // casca na mão até o arremesso
   for (const target of monkeyAnim.targets) {
     if (at >= target.at - 0.38 && at < target.at) {
       const k = clamp01((at - (target.at - 0.38)) / 0.38);
-      armAngle = lerp(0.22, 2.35, k * k); held = true;
+      armAngle = lerp(-0.22, -2.35, k * k); held = true;
     } else if (at >= target.at && at < target.at + 0.22) {
       const k = clamp01((at - target.at) / 0.22);
-      armAngle = lerp(2.35, -1.15, 1 - (1 - k) * (1 - k)); held = false;
+      armAngle = lerp(-2.35, 1.15, 1 - (1 - k) * (1 - k)); held = false;
     } else if (at >= target.at + 0.22 && at < target.at + 0.5) {
       const k = clamp01((at - (target.at + 0.22)) / 0.28);
-      armAngle = lerp(-1.15, 0.22, k * k * (3 - 2 * k)); held = false;
+      armAngle = lerp(1.15, -0.22, k * k * (3 - 2 * k)); held = false;
     }
   }
   if (monkeyParts.throwArm) monkeyParts.throwArm.rotation.z = armAngle;
@@ -1587,8 +1774,8 @@ function shootArrow() {
 
 // ------------------------------------------------------------- zonas
 const ZONES = {
-  estrada: { sky:new THREE.Color(0x8fd3f4), fog:[30, 100], ground:new THREE.Color(0xffffff), cloud:new THREE.Color(0xffffff), sun:1.35, hemi:0.95, label:'🌤️ Estrada da aldeia' },
-  mata:    { sky:new THREE.Color(0x2e5d43), fog:[14, 62], ground:new THREE.Color(0xa9c79b), cloud:new THREE.Color(0x8fae9c), sun:0.6, hemi:0.62, label:'🌳 Mata fechada!' }
+  estrada: { sky:new THREE.Color(0x8fd3f4), fog:[30, 100], ground:new THREE.Color(0xffffff), cloud:new THREE.Color(0xffffff), mountain:new THREE.Color(0xffffff), forest:new THREE.Color(0xffffff), sun:1.35, hemi:0.95, label:'🌤️ Estrada da aldeia' },
+  mata:    { sky:new THREE.Color(0x2e5d43), fog:[14, 62], ground:new THREE.Color(0xa9c79b), cloud:new THREE.Color(0x8fae9c), mountain:new THREE.Color(0x7d9a8c), forest:new THREE.Color(0x86a98f), sun:0.6, hemi:0.62, label:'🌳 Mata fechada!' }
 };
 function setZone(zone) {
   if (state.zone === zone) return;
@@ -1603,6 +1790,8 @@ function blendZone(dt) {
   scene.fog.far += (z.fog[1] - scene.fog.far) * k;
   groundMat.color.lerp(z.ground, k);
   for (const c of clouds) c.material.color.lerp(z.cloud, k); // nuvem escurece na mata
+  for (const hm of horizonMats) // horizonte escurece junto, sem perder o tom próprio
+    hm.mat.color.lerp(hm.tmp.copy(hm.base).multiply(z[hm.kind]), k);
   sun.intensity += (z.sun - sun.intensity) * k;
   hemi.intensity += (z.hemi - hemi.intensity) * k;
   roadMat.color.lerp(new THREE.Color(state.zone === 'mata' ? 0x9a7a55 : 0xffffff), k);
@@ -1721,6 +1910,7 @@ function tick(now) {
   const move = state.running && state.corgiReturn <= 0 ? state.speed * dt : 0;
   if (groundMesh) { bendGround(groundMesh); bendGround(roadMesh); }
   updateClouds(dt, move); // nuvens vêm contra, em parallax com o cenário
+  updateHorizon(move); // montanhas acompanham a curva; mata 2D recicla dos lados
   // personagem: pernas e braços animados de verdade (recortes da arte)
   const laneSpeed = (state.slippery > 0 ? 7 : 11) + Math.max(0, state.speed - 16) * 0.14;
   state.laneX += (LANES[state.lane + 1] - state.laneX) * Math.min(1, dt * laneSpeed);
