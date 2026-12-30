@@ -63,7 +63,12 @@ presente guardado continua na próxima corrida e tela de fim com
 **herói x vilão** (top 5 de quem ajudou e de quem atrapalhou). A
 mensagem do presente (disparando ou na fila) aparece num quadradinho
 de vidro fosco ao lado da pista, fora do centro, com fundo translúcido
-e desfocado, fotinha circular e nome de quem mandou por cima.
+e desfocado, fotinha circular e nome de quem mandou por cima. Tem fila
+de exibição: cada mensagem fica 5 segundos e a próxima só entra depois,
+em sequência, sem sobrepor nem apagar a anterior. Os avisos do jogo
+(tropeçou, escorregou na lama, curva, marco de velocidade...) usam o
+mesmo quadradinho fosco do ladinho, também um de cada vez em fila, e
+descem pra baixo do banner de presente quando os dois aparecem juntos.
 
 **Ajudam:** GG (+20 sementes) · Bengala Doce (escudo 7s) · Perfume
 (fôlego/velocidade) · Capivara (**ele monta na capivara por 10s**:
@@ -75,8 +80,10 @@ janela de resgate, salva a corrida).
 escorregadia) · Mãos fazendo coração (pássaros tampam a visão) · Mini
 Dino (persegue e faz tropeçar) · Donut (lama na pista) · Chapéu e
 Bigode (furacão empurra de faixa) · Super GG (arco e flecha: toque pra
-acertar obstáculos) · Coqueiro (chuva e visão turva) · Corgi (nave
-abduz o corredor por uns segundos e devolve) · Galáxia (noite escura).
+acertar obstáculos) · Coqueiro (terremoto: a tela treme por 15s, difícil de desviar) · Corgi (a nave
+levanta o corredor, leva ele de volta e solta na largada: distância,
+tempo, sementes e vidas recomeçam do zero, com a onça atrás de novo) ·
+Galáxia (noite escura).
 
 **Caos da Mata:** medidor enche 3% por presente; em 100%, invasão de
 jacarés, depois onças pintadas, depois jiboias na pista.
