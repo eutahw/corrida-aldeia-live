@@ -49,6 +49,15 @@ ajudam ou atrapalham.
   e dos lados, dando dimensão de movimento. Entram e saem com fade e
   reciclam lá no fundo (14 planos com a mesma textura, sem pesar); na
   mata fechada elas escurecem junto com o céu.
+- **Horizonte fechado**: cordilheira de **montanhas lá ao fundo** (dois
+  planos desenhados em canvas, cristas azuladas com névoa pintada) +
+  faixa de mata em silhueta fechando o fundo da pista + fileiras de
+  **árvores distantes fictícias 2D** (billboards com textura em canvas,
+  espelhados e reciclando em parallax) dos dois lados, entre as árvores
+  3D de perto e as montanhas. Poucos planos com textura compartilhada,
+  sem pesar no celular; nas curvas o horizonte acompanha (montanha
+  quase nada, mata de perto dobra mais) e na mata fechada tudo escurece
+  junto com o céu.
 
 ## Personagem (imagem substituível)
 
@@ -81,7 +90,7 @@ galopando com ele em cima, ela derruba tudo na faixa e protege do
 tropeço) · Heart Me (lontra traz vida extra + ímã de mangas por 5s;
 na janela de resgate de 10s, salva a corrida).
 
-**Atrapalham:** Rosa (o macaco aparece pendurado no cipó e joga cascas de banana na pista, uma por uma) · Amo você (pista
+**Atrapalham:** Rosa (o macaco aparece pendurado no cipó do lado esquerdo da pista — a notificação do presente fica à direita — e joga cascas de banana na pista, uma por uma) · Amo você (pista
 escorregadia por 5s) · Mãos fazendo coração (pássaros tampam a visão) · Mini
 Dino (persegue e faz tropeçar) · Donut (lama na pista) · Chapéu e
 Bigode (furacão empurra de faixa) · Super GG (arco e flecha: toque pra
