@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const els = {};
 ['game','distance','timer','seeds','lives','record','status','status-text','chaos-fill','chaos-pct',
  'effects-list','queue-list','effects-count','banner','toast','start-screen','end-screen','end-title',
- 'end-stats','hero-villain','test-panel','test-help','test-harm','account','rain','birds','dark',
+ 'end-stats','hero-villain','test-panel','test-help','test-harm','account','birds','dark',
  'shield-badge','shield-time','bow-badge','bow-time','gift-ticker-track','rules','sound-toggle',
  'rescue','rescue-count'
 ].forEach((id) => { els[id] = $(id); });
@@ -28,7 +28,7 @@ const GIFTS = {
   donut:        { name:'Donut', coins:30, help:false, dur:10, img:'img/donut.png', desc:'lama escorregadia na pista', weight:30 },
   mustache:     { name:'Chapéu e Bigode', coins:99, help:false, dur:12, img:'img/mustache.png', desc:'furacão empurra de faixa', weight:50 },
   super_gg:     { name:'Super GG', coins:100, help:false, dur:15, emoji:'🏹', desc:'arco e flecha: toque pra acertar obstáculos', weight:60 },
-  coconut_tree: { name:'Coqueiro', coins:199, help:false, dur:20, img:'img/coconut_tree.png', desc:'chuva forte e lama, visão turva', weight:70 },
+  coconut_tree: { name:'Coqueiro', coins:199, help:false, dur:15, img:'img/coconut_tree.png', desc:'terremoto: a tela treme por 15s', weight:70 },
   piranhas:     { name:'Corgi', coins:299, help:false, dur:5, img:'img/corgi.png', desc:'nave do corgi te leva de volta pro início', weight:90 },
   galaxy:       { name:'Galáxia', coins:1000, help:false, dur:12, img:'img/galaxy.png', desc:'noite escura na trilha', weight:100 },
   other:        { name:'Presente', coins:1, help:true, dur:2, emoji:'🎁', desc:'+10 sementes', weight:5 }
@@ -44,7 +44,7 @@ const state = {
   record:Number(localStorage.getItem('corrida-aldeia-recorde') || 0),
   chaos:0, invasion:0, invasionKind:0, zone:'estrada', zoneDist:0,
   active:[], queue:[], heroes:{}, villains:{}, sound:localStorage.getItem('corrida-som') !== 'nao',
-  corgiReturn:0, corgiResetDone:false, bow:0, shield:0, magnet:0, capy:0, slippery:0, rain:0, dark:0, hurricane:0, dino:0,
+  corgiReturn:0, corgiResetDone:false, bow:0, shield:0, magnet:0, capy:0, slippery:0, quake:0, dark:0, hurricane:0, dino:0,
   curve:0, curveTarget:0, curveDist:0, boost:0, speedMark:0,
   // onça perseguidora: jaguar = segundos visível atrás, jaguarThreat =
   // perseguição causada por tropeço (tropeçar de novo com ela colada = pega)
@@ -110,6 +110,10 @@ const sfx = {
     tone(72, 0.95, 'sawtooth', 0.26, 48); tone(108, 0.8, 'square', 0.1, 64);
     noise(0.85, 0.16, 520); tone(58, 0.6, 'sawtooth', 0.2, 42, 0.42); noise(0.5, 0.1, 380, 0.42);
   },
+  quake:() => { // terremoto: estrondo grave e longo, com réplicas
+    tone(46, 2.4, 'sawtooth', 0.24, 30); noise(2.2, 0.2, 240);
+    tone(38, 1.8, 'sine', 0.22, 26, 0.5); noise(1.6, 0.14, 180, 1.1);
+  },
   ufo:() => tone(520, 1.4, 'sine', 0.13, 1180),
   fanfare:() => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.22, 'triangle', 0.14, null, i * 0.11)),
   click:() => tone(700, 0.06, 'sine', 0.08)
@@ -121,6 +125,7 @@ const runnerParts = {}; const capyParts = { legs: [] };
 let runPhase = 0, capyPhase = 0, runAmp = 0, airK = 0, slideK = 0, mountK = 0, lastCapyToast = -9;
 let jaguarMesh = null; const jaguarParts = { legs: [] };
 let jaguarPhase = 0, jaguarX = 0;
+let camY = 6.1; // altura suave da câmera (o tremor entra por cima, sem acumular)
 let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
 const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [];
 
@@ -1197,7 +1202,10 @@ function applyGiftEffect(key) {
       toast('🍩 Lama na pista!'); break;
     case 'mustache': state.hurricane = 12; toast('🌪️ Furacão na trilha!'); break;
     case 'super_gg': state.bow = 15; toast('🏹 Arco e flecha: toque pra atirar!'); break;
-    case 'coconut_tree': state.rain = 20; toast('🌴 Chuva forte na mata!'); break;
+    case 'coconut_tree':
+      state.quake = 15; sfx.quake();
+      if (navigator.vibrate) navigator.vibrate([220, 90, 220, 90, 320]);
+      toast('🌴 Terremoto! A tela tá tremendo!', 2600); break;
     case 'piranhas': startCorgiReturn(); break;
     case 'galaxy': state.dark = 12; toast('🌌 Noite escura... só as sementes brilham'); break;
   }
@@ -1296,6 +1304,9 @@ function tick(now) {
   clock.last = now;
   const t = now / 1000;
   pollGamepad();
+  // terremoto do coqueiro: intensidade da tremedeira (suaviza no finalzinho)
+  const quakeK = state.quake > 0 && state.running && state.rescue <= 0
+    ? Math.min(1, state.quake / 1.6) : 0;
 
   if (state.running) {
     if (state.rescue <= 0) state.time += dt; // relógio para na janela de resgate
@@ -1335,7 +1346,7 @@ function tick(now) {
     }
     // timers de efeito (congelam na janela de resgate)
     if (state.rescue <= 0)
-      ['shield','magnet','capy','slippery','rain','dark','hurricane','dino','bow','invuln','stumble','boost']
+      ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','bow','invuln','stumble','boost']
         .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
     if (state.corgiReturn > 0) {
       state.corgiReturn -= dt;
@@ -1488,7 +1499,8 @@ function tick(now) {
   runnerPose.position.y = Math.abs(Math.sin(runPhase)) * 0.09 * runAmp * (1 - mountK) +
     mountK * 0.68 + Math.sin(mountK * Math.PI) * 0.16 + gallopBob - slideK * 0.34;
   runnerPose.rotation.z = Math.sin(runPhase) * 0.045 * runAmp - curveLean +
-    (state.stumble > 0 ? Math.sin(t * 30) * 0.13 : 0);
+    (state.stumble > 0 ? Math.sin(t * 30) * 0.13 : 0) +
+    Math.sin(t * 39) * 0.07 * quakeK; // desequilibra na tremedeira
   runnerPose.rotation.x = -0.09 * runAmp - airK * 0.06 + slideK * 0.78 + mountK * 0.04;
   runner.visible = !(state.invuln > 0 && state.corgiReturn <= 0 && !state.caught &&
     state.rescue <= 0 && Math.floor(t * 9) % 2 === 0);
@@ -1600,20 +1612,23 @@ function tick(now) {
   }
 
   // clima / overlays
-  els.rain.style.opacity = state.rain > 0 ? '1' : '0';
   els.dark.style.opacity = state.dark > 0 ? '0.82' : '0';
   els['shield-badge'].classList.toggle('hidden', state.shield <= 0);
   if (state.shield > 0) els['shield-time'].textContent = Math.ceil(state.shield) + 's';
   els['bow-badge'].classList.toggle('hidden', state.bow <= 0);
   if (state.bow > 0) els['bow-time'].textContent = Math.ceil(state.bow) + 's';
   blendZone(dt);
-  // câmera segue de leve + tremida no furacão/tropeço
+  // câmera segue de leve + tremida no furacão/tropeço; no terremoto do
+  // coqueiro a tela toda treme forte por 15s (suaviza só no finalzinho),
+  // difícil de enxergar o obstáculo e desviar na hora certa
   const shake = (state.hurricane > 0 ? 0.09 : 0) + (state.stumble > 0 ? 0.07 : 0);
-  camera.position.x = state.laneX * 0.42 + (Math.random() - 0.5) * shake;
-  camera.position.y += ((window.innerWidth < window.innerHeight ? 6.1 : 5.2) +
-    (Math.random() - 0.5) * shake - camera.position.y) * 0.2;
-  camera.lookAt(state.laneX * 0.55 + curveOffset(-26) * 0.35, 1.35, -8);
-  camera.rotation.z += state.curve * 0.045; // câmera inclina de leve na curva
+  const quakeX = (Math.sin(t * 43) + Math.sin(t * 61 + 1.7) * 0.7) * 0.16 * quakeK;
+  const quakeY = (Math.sin(t * 53 + 0.6) + Math.sin(t * 71) * 0.6) * 0.13 * quakeK;
+  camera.position.x = state.laneX * 0.42 + (Math.random() - 0.5) * shake + quakeX;
+  camY += ((window.innerWidth < window.innerHeight ? 6.1 : 5.2) - camY) * 0.2;
+  camera.position.y = camY + (Math.random() - 0.5) * shake + quakeY;
+  camera.lookAt(state.laneX * 0.55 + curveOffset(-26) * 0.35 + quakeX * 0.6, 1.35 + quakeY * 0.5, -8);
+  camera.rotation.z += state.curve * 0.045 + Math.sin(t * 47) * 0.028 * quakeK; // inclina na curva + balança no terremoto
   // campo de visão abre com a velocidade: sensação de correr muito
   const targetFov = 62 + Math.max(0, Math.min(11, (state.speed - 12.5) * 0.38));
   if (Math.abs(camera.fov - targetFov) > 0.05) {
