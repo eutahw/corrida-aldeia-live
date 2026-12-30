@@ -149,6 +149,28 @@ assert(game.includes('c.material.opacity = u.baseOpacity * Math.min(fadeIn, fade
   'nuvem entra e sai com fade, sem aparecer do nada');
 assert(game.includes('mountains.push(m)') && game.includes('updateClouds(dt, move)'),
   'montanha é horizonte separado e nuvem atualiza no loop');
+// horizonte fechado: montanhas ao fundo + mata/árvores distantes 2D leves
+assert(game.includes('TEX.mountainRange') && game.includes('TEX.distantForest') &&
+  game.includes('TEX.treeClump'),
+  'texturas desenhadas de cordilheira, mata distante e árvore fictícia 2D');
+assert(game.includes('function buildHorizon') && game.includes('function updateHorizon(move)') &&
+  game.includes('updateHorizon(move);'),
+  'horizonte monta e atualiza no loop');
+assert(game.includes("kind: 'mountain', w: 300, h: 46, y: 16.5, z: -132") &&
+  game.includes("kind: 'forest', w: 224, h: 15, y: 4.8, z: -94"),
+  'cordilheira lá ao fundo e faixa de mata fechando o fundo da pista');
+assert(game.includes('depthWrite: !!cutout, fog: false') &&
+  game.includes('a névoa já está pintada na textura'),
+  'horizonte sem fog (não some igual os cones antigos)');
+assert(game.includes('distantTrees.push(m)') &&
+  game.includes('m.position.z += move * u.parallax') &&
+  game.includes('if (m.position.z > 14) { m.position.z -= u.span; placeDistantTree(m); }'),
+  'árvores distantes 2D dos dois lados reciclando em parallax');
+assert(game.includes('parallax: 0.86') && game.includes('parallax: 0.68') &&
+  game.includes('xMin: 23, xMax: 31'),
+  'fileiras de mata distante entre as árvores 3D e as montanhas');
+assert(game.includes('hm.mat.color.lerp(hm.tmp.copy(hm.base).multiply(z[hm.kind]), k)'),
+  'horizonte escurece junto na mata fechada');
 
 // coletável voltou a ser manga (ele viu e achou mais bonitinho), sem lojinha
 assert(game.includes('TEX.mango') && game.includes('function makeMango') &&
@@ -180,8 +202,8 @@ assert(game.includes('macaco da rosa: aparece no cipó') &&
   game.includes('function startMonkeyThrow') && game.includes('function updateMonkey'),
   'macaco 3D aparece na animação da rosa');
 assert(game.includes('monkeyParts.throwArm') && game.includes('monkeyParts.heldPeel') &&
-  game.includes('armAngle = lerp(0.22, 2.35') &&
-  game.includes('armAngle = lerp(2.35, -1.15'),
+  game.includes('armAngle = lerp(-0.22, -2.35') &&
+  game.includes('armAngle = lerp(-2.35, 1.15'),
   'braço do macaco prepara com a casca na mão e arremessa');
 assert(game.includes('function throwBananaPeel') &&
   game.includes('o.userData.flying') &&
@@ -191,6 +213,11 @@ assert(game.includes('function throwBananaPeel') &&
 assert(game.includes('pousou na pista: agora sim derruba') &&
   game.includes('o.userData.hit = false'),
   'casca só vira obstáculo depois de pousar');
+assert(game.includes('x: -7.4, y: 3.7, z: -21') &&
+  game.includes('let x = lerp(-7.4, -4.05, enterK)') &&
+  game.includes('x = lerp(x, -7.7, exitK)') &&
+  game.includes('const fromX = monkeyAnim.x + 0.55'),
+  'macaco aparece do lado esquerdo, oposto à notificação da direita');
 assert(game.includes("case 'rose':\n      startMonkeyThrow();") &&
   !game.includes("for (let i = 0; i < 5; i++) spawnObstacle('banana'"),
   'rosa dispara o macaco em vez de spawnar cascas do nada');
