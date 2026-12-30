@@ -123,6 +123,22 @@ assert(game.includes('const quakeK') && game.includes('quakeX') && game.includes
 assert(!game.includes('state.rain') && !html.includes('id="rain"') &&
   !css.includes('#rain') && !game.includes('Chuva forte'),
   'chuva do coqueiro saiu de vez');
+// nuvens em parallax: vêm contra o jogador, perto rápido e longe devagar
+assert(game.includes('const CLOUD_LAYERS') &&
+  game.includes('parallax: [0.16, 0.24]') &&
+  game.includes('parallax: [0.34, 0.46]') &&
+  game.includes('parallax: [0.62, 0.82]'),
+  'nuvens em 3 camadas de parallax (longe devagar, perto rápido)');
+assert(game.includes('c.position.z += move * u.parallax'),
+  'nuvem anda contra o jogador no ritmo da camada');
+assert(game.includes('if (c.position.z > L.endZ) placeCloud(c)'),
+  'nuvem que passou recicla lá no fundo');
+assert(game.includes('sideOnly: true') && game.includes('passa por cima'),
+  'camada perto nasce dos lados e passa por cima da câmera');
+assert(game.includes('c.material.opacity = u.baseOpacity * Math.min(fadeIn, fadeOut)'),
+  'nuvem entra e sai com fade, sem aparecer do nada');
+assert(game.includes('mountains.push(m)') && game.includes('updateClouds(dt, move)'),
+  'montanha é horizonte separado e nuvem atualiza no loop');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
