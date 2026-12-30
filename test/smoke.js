@@ -62,6 +62,16 @@ assert(game.includes("state.rescue > 0 && key === 'heart_me'"), 'Heart Me salva 
 assert(game.includes('function rescueWithHeartMe') && game.includes('state.lives = 1'), 'resgate dá vida extra');
 assert(game.includes('function rescueExpired') && game.includes('catchByJaguar(); // bote final'), 'sem Heart Me, onça pega');
 assert(html.includes('Manda um Heart Me pra salvar!') && html.includes('rescue-count'), 'contagem do resgate na tela');
+// durações pedidas: Amo você e Heart Me (efeito) por 5s; resgate continua 10s
+assert(game.includes("love_you:     { name:'Amo você', coins:1, help:false, dur:5") &&
+  game.includes("desc:'pista escorregadia por 5s'") &&
+  game.includes('state.slippery = 5'),
+  'Amo você dura 5s (slot e pista escorregadia)');
+assert(game.includes("heart_me:     { name:'Heart Me', coins:1, help:true, dur:5") &&
+  game.includes("desc:'lontra traz vida extra e ímã por 5s · salva no resgate'") &&
+  game.includes('state.magnet = 5'),
+  'Heart Me dura 5s (slot e ímã da lontra)');
+assert(game.includes('state.rescue = 10'), 'janela de resgate continua 10s');
 // correções: obstáculo nas 3 faixas, sem aviso da onça no início, grama rolando
 assert(game.includes('LANES[lane + 1]') && !game.includes('LANES[lane]'),
   'spawn usa LANES[lane + 1] (faixa direita recebe obstáculo/semente)');
