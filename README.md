@@ -16,7 +16,12 @@ ajudam ou atrapalham.
   neblina e luz mais escura), trocando a cada ~260 m.
 - **Obstáculos da mata**: tronco e cerca (pular), pedra (pular/desviar),
   galho baixo (abaixar), poça de lama (escorrega e freia).
-- **3 vidas**: tropeçou, perde uma; acabou, fim da corrida.
+- **3 vidas + janela de resgate**: tropeçou, perde uma. Acabaram as
+  vidas, o jogo **não acaba na hora**: abre uma janela de **10 segundos**
+  com contagem na tela ("Manda um Heart Me pra salvar!") e a onça
+  segurando ele. Se alguém mandar **Heart Me** nesse tempo, ele ganha
+  vida extra, a onça recua e a corrida continua de onde parou. Se
+  ninguém mandar, a onça pega e aí sim fim de jogo.
 - **A onça persegue**: igual o guarda do Subway Surfers — no começo da
   corrida ela aparece atrás rugindo e corre atrás por uns segundos antes
   de ficar pra trás; a cada tropeço (perda de vida) ela volta a encostar,
@@ -42,10 +47,13 @@ ajudam ou atrapalham.
 
 ## Personagem (imagem substituível)
 
-O personagem é a imagem **`public/img/personagem.png`**. Pra trocar pela
-arte nova, é só substituir esse arquivo mantendo o nome (PNG com fundo
-transparente funciona melhor). Nenhuma mudança de código é necessária.
-Hoje ele usa a arte do pescador como placeholder.
+O personagem é a imagem **`public/img/personagem.png`** (a arte de
+costas que o Tahw mandou). O jogo recorta a arte em partes por máscara
+(corpo, braços e pernas) e anima a corrida de verdade: pernas e braços
+balançando em oposição, no ritmo da velocidade, com pose de pulo,
+deslize, tropeço e montaria. Pra trocar pela arte nova, é só substituir
+esse arquivo mantendo o nome e proporções parecidas (PNG com fundo
+transparente funciona melhor).
 
 ## Presentes da live
 
@@ -56,8 +64,10 @@ círculo no banner, e tela de fim com **herói x vilão** (top 5 de quem
 ajudou e de quem atrapalhou).
 
 **Ajudam:** GG (+20 sementes) · Bengala Doce (escudo 7s) · Perfume
-(fôlego/velocidade) · Capivara (corre junto e derruba obstáculos) ·
-Heart Me (lontra traz vida extra + ímã de sementes).
+(fôlego/velocidade) · Capivara (**ele monta na capivara por 10s**:
+galopando com ele em cima, ela derruba tudo na faixa e protege do
+tropeço) · Heart Me (lontra traz vida extra + ímã de sementes; na
+janela de resgate, salva a corrida).
 
 **Atrapalham:** Rosa (macaco joga cascas de banana) · Amo você (pista
 escorregadia) · Mãos fazendo coração (pássaros tampam a visão) · Mini
