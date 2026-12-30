@@ -250,7 +250,7 @@ assert(game.includes('arara do compartilhar: azul com vermelho e verde') &&
   game.includes('rabo longo de arara'),
   'arara 3D azul/vermelha/verde com asas batendo, rabo longo e bico curvo');
 assert(game.includes('function drawMacawTag') && game.includes('plaquinha com nome') &&
-  game.includes("cx.fillText('compartilhou a live!") &&
+  game.includes("'compartilhou a live! 🦜'") &&
   game.includes('fotinha em círculo'),
   'plaquinha com nome e fotinha de quem compartilhou junto da arara');
 assert(game.includes('function spawnSkyMangoes') && game.includes('trilha de mangas no céu') &&
@@ -310,6 +310,46 @@ assert(game.includes('state.rescue <= 0 && !state.caught && state.corgiReturn <=
 assert(!game.includes('spawnBirds') && !game.includes('pássaros tampam') &&
   !html.includes('id="birds"') && !css.includes('#birds') && !css.includes('.bird'),
   'pássaros tampando a visão saíram de vez');
+
+
+// mini dino: corre na frente com nome/foto de quem mandou, comendo as mangas
+assert(game.includes("mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:8") &&
+  game.includes("desc:'dino com nome/foto corre na frente comendo suas mangas por 8s'"),
+  'mini dino dura 8s no slot, descrição do dino comilão');
+assert(game.includes('function startDino(person)') &&
+  game.includes("case 'mini_dino': startDino(item);") &&
+  game.includes('applyGiftEffect(item.key, item)'),
+  'presente dispara o dino com a pessoa que mandou');
+assert(game.includes('function drawDinoTag') &&
+  game.includes("'tá comendo suas mangas! 🦖'") &&
+  game.includes('Object.assign(dinoParts, makeNameTag(2.75))') &&
+  game.includes('function makeNameTag') && game.includes('function drawNameTag'),
+  'plaquinha com nome e fotinha em círculo junto do dino, igual a arara');
+assert(game.includes('mini dino comilão: passa correndo na frente do corredor comendo') &&
+  game.includes('let z = lerp(5.2, -6.5, enterK)') &&
+  game.includes('z = lerp(z, -21, exitK)'),
+  'dino ultrapassa o corredor, corre na frente e sai acelerando');
+assert(game.includes('function updateDino(dt, t)') &&
+  game.includes('updateDino(dt, t);') &&
+  game.includes('caça a manga do chão mais perto dele'),
+  'dino caça as mangas da pista trocando de faixa');
+assert(game.includes('come as mangas que alcança na frente do corredor: somem da pista') &&
+  game.includes('state.dinoEaten += 1; dinoChew = 0.5; sfx.chomp();') &&
+  game.includes('if (m.userData.sky) continue;'),
+  'manga alcançada some (corredor perde), com mastigada; manga do céu não');
+assert(game.includes('dinoParts.jaw') && game.includes('mastigando') &&
+  game.includes('dinoParts.legs') && game.includes('rabo comprido balançando atrás'),
+  'dino animado: pernas correndo, rabo balançando e boca mastigando');
+assert(game.includes("toast('🦖 O dino de ' + person.from + ' tá comendo suas mangas!'") &&
+  game.includes('spawnMangoLine(laneA, -36, 6)'),
+  'aviso com o nome de quem mandou e mangas na pista pra disputar');
+assert(game.includes('if (state.dino <= 0 && state.dinoPerson) cancelDino();') &&
+  game.includes('function cancelDino()'),
+  'acabou os 8s o dino some (e limpa em nova corrida/corgi/fim)');
+assert(!game.includes('dino persegue e faz tropeçar') &&
+  !game.includes('dino morde de vez em quando') &&
+  !game.includes("toast('🦖 O dino tá atrás de você!')"),
+  'efeito antigo do dino (perseguir atrás e morder) saiu de vez');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
