@@ -80,6 +80,49 @@ assert(game.includes('avatarHTML(item, 64)') &&
   'banner mostra foto circular e nome de quem mandou');
 assert(game.includes("queued ? '⏳ guardado na fila — '"),
   'banner de fila usa o mesmo quadradinho fosco');
+// fila de exibição: cada mensagem de presente fica 5s, uma de cada vez
+assert(game.includes('const BANNER_MS = 5000') && game.includes('bannerQueue.push'),
+  'mensagem de presente entra na fila de exibição de 5s');
+assert(game.includes('function processBannerQueue') && game.includes('if (bannerShowing) return;'),
+  'banner seguinte só entra depois que o anterior sai');
+assert(!game.includes('clearTimeout(showBanner._t)'),
+  'presente novo não apaga o banner anterior');
+assert(game.includes("showBanner(item, false, '💗 SALVOU!") &&
+  game.includes("'💚 novo seguidor na aldeia!'"),
+  'resgate e seguidor novo também passam pela fila de exibição');
+// avisos do jogo no mesmo quadradinho fosco, do ladinho e em fila
+assert(css.includes('#toast{position:absolute;left:calc(50% + 18px);top:18%'),
+  'aviso do jogo fica do ladinho da pista, fora do centro');
+assert(css.includes('#toast{') && css.includes('backdrop-filter:blur(16px) saturate(1.35)'),
+  'aviso do jogo tem fundo fosco desfocado igual ao presente');
+assert(game.includes('toastQueue.push') && game.includes('function processToastQueue') &&
+  game.includes('if (toastShowing) return;'),
+  'avisos do jogo aparecem um de cada vez, em fila');
+assert(game.includes('function placeToast') &&
+  game.includes('els.banner.offsetTop + els.banner.offsetHeight + 10'),
+  'aviso desce pra baixo do banner de presente, sem sobrepor');
+// corgi: nave leva de volta pro início, corrida recomeça do zero
+assert(game.includes("desc:'nave do corgi te leva de volta pro início'"),
+  'descrição do corgi é voltar pro início');
+assert(game.includes('function startCorgiReturn') && game.includes('function resetRunToStart') &&
+  game.includes('function finishCorgiReturn'), 'sequência de retorno do corgi');
+assert(game.includes('state.distance = 0; state.time = 0; state.seeds = 0; state.lives = 3;'),
+  'corgi zera distância, tempo, sementes e vidas');
+assert(game.includes('jaguarAppear(4.2, false); // largada de novo'),
+  'onça volta a perseguir atrás na largada');
+assert(!game.includes('abduz') && !game.includes('abduziu'),
+  'efeito antigo de abdução saiu');
+// coqueiro: sem chuva, agora é terremoto/tremedeira de 15s
+assert(game.includes("desc:'terremoto: a tela treme por 15s'") &&
+  game.includes('dur:15, img:\'img/coconut_tree.png\''),
+  'descrição e duração do coqueiro são terremoto de 15s');
+assert(game.includes('state.quake = 15') && game.includes('sfx.quake()'),
+  'coqueiro dispara a tremedeira com estrondo');
+assert(game.includes('const quakeK') && game.includes('quakeX') && game.includes('quakeY'),
+  'câmera treme no terremoto');
+assert(!game.includes('state.rain') && !html.includes('id="rain"') &&
+  !css.includes('#rain') && !game.includes('Chuva forte'),
+  'chuva do coqueiro saiu de vez');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
