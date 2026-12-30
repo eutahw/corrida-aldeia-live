@@ -9,6 +9,7 @@ const assert = require('assert');
 const root = path.join(__dirname, '..');
 const game = fs.readFileSync(path.join(root, 'public/game.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'public/style.css'), 'utf8');
 const serverSrc = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 
 // estrutura do jogo
@@ -67,6 +68,18 @@ assert(game.includes('LANES[lane + 1]') && !game.includes('LANES[lane]'),
 assert(!game.includes("toast('🐆 A onça tá atrás"), 'sem frase da onça no começo da corrida');
 assert(game.includes('TEX.grass.offset.y += move * 30 / 180'), 'grama rola junto com o cenário');
 assert(game.includes('TEX.road.offset.y += move * 22 / 180'), 'estrada rola na velocidade do mundo');
+// mensagem de presente: quadradinho fosco ao lado da pista, com foto e nome
+assert(css.includes('#banner{position:absolute;left:calc(50% + 18px)'),
+  'banner de presente fica ao lado do centro da pista');
+assert(css.includes('backdrop-filter:blur(16px)') &&
+  css.includes('-webkit-backdrop-filter:blur(16px)'),
+  'banner de presente tem fundo desfocado (vidro fosco)');
+assert(css.includes('rgba(43,26,12,.46)'), 'fundo do banner é translúcido');
+assert(game.includes('avatarHTML(item, 64)') &&
+  game.includes("'<div class=\"banner-text\"><h2>' + escapeHTML(item.from)"),
+  'banner mostra foto circular e nome de quem mandou');
+assert(game.includes("queued ? '⏳ guardado na fila — '"),
+  'banner de fila usa o mesmo quadradinho fosco');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
