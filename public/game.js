@@ -16,11 +16,11 @@ const els = {};
 // ------------------------------------------------------------- presentes
 // help=true ajuda, false atrapalha. dur = segundos ocupando 1 dos 3 slots.
 const GIFTS = {
-  gg:           { name:'GG', coins:1, help:true, dur:2, img:'img/gg.png', desc:'+20 sementes', weight:10 },
+  gg:           { name:'GG', coins:1, help:true, dur:2, img:'img/gg.png', desc:'+20 mangas', weight:10 },
   candy_cane:   { name:'Bengala Doce', coins:1, help:true, dur:7, emoji:'🍬', desc:'escudo contra tropeço por 7s', weight:10 },
   perfume:      { name:'Perfume', coins:20, help:true, dur:6, emoji:'🌸', desc:'fôlego: velocidade extra sem tropeçar', weight:20 },
   capybara:     { name:'Capivara', coins:30, help:true, dur:10, img:'img/capybara.png', desc:'monta na capivara por 10s: ela derruba tudo', weight:60 },
-  heart_me:     { name:'Heart Me', coins:1, help:true, dur:5, emoji:'💗', desc:'lontra traz vida extra e ímã por 5s · salva no resgate', weight:50 },
+  heart_me:     { name:'Heart Me', coins:1, help:true, dur:5, emoji:'💗', desc:'lontra traz vida extra e ímã de mangas por 5s · salva no resgate', weight:50 },
   rose:         { name:'Rosa', coins:1, help:false, dur:5, img:'img/rose.png', desc:'macaco joga cascas de banana na pista', weight:15 },
   love_you:     { name:'Amo você', coins:1, help:false, dur:5, emoji:'💕', desc:'pista escorregadia por 5s', weight:10 },
   heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:6, emoji:'🫶', desc:'pássaros tampam a visão', weight:25 },
@@ -31,7 +31,7 @@ const GIFTS = {
   coconut_tree: { name:'Coqueiro', coins:199, help:false, dur:15, img:'img/coconut_tree.png', desc:'terremoto: a tela treme por 15s', weight:70 },
   piranhas:     { name:'Corgi', coins:299, help:false, dur:5, img:'img/corgi.png', desc:'nave do corgi te leva de volta pro início', weight:90 },
   galaxy:       { name:'Galáxia', coins:1000, help:false, dur:12, img:'img/galaxy.png', desc:'noite escura na trilha', weight:100 },
-  other:        { name:'Presente', coins:1, help:true, dur:2, emoji:'🎁', desc:'+10 sementes', weight:5 }
+  other:        { name:'Presente', coins:1, help:true, dur:2, emoji:'🎁', desc:'+10 mangas', weight:5 }
 };
 const giftIcon = (g, size) => g.img
   ? '<img src="' + g.img + '" alt="" style="width:' + size + 'px;height:' + size + 'px;object-fit:contain">'
@@ -303,6 +303,23 @@ function buildTextures() {
     stripes.forEach((c, i) => { cx.fillStyle = c; cx.fillRect(0, i * h / stripes.length, w, h / stripes.length + 1); });
     cx.strokeStyle = '#ffd166'; cx.lineWidth = 5; cx.strokeRect(3, 3, w - 6, h - 6);
   });
+  TEX.mango = canvasTex(192, 192, (cx, w, h) => { // casca da manga coletável
+    // ao redor da fruta: amarelo vivo, laranja e uma bochecha avermelhada
+    // (começo e fim da mesma cor pra emenda da esfera não aparecer)
+    const g = cx.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, '#f6a83b'); g.addColorStop(0.28, '#ffd23f');
+    g.addColorStop(0.52, '#ffb02e'); g.addColorStop(0.76, '#e86a2a');
+    g.addColorStop(0.9, '#d94f30'); g.addColorStop(1, '#f6a83b');
+    cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+    const gv = cx.createLinearGradient(0, 0, 0, h); // topo mais claro
+    gv.addColorStop(0, 'rgba(255,246,190,.45)');
+    gv.addColorStop(0.45, 'rgba(255,246,190,0)');
+    gv.addColorStop(1, 'rgba(146,64,10,.28)');
+    cx.fillStyle = gv; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['rgba(255,238,170,.75)', 'rgba(190,90,20,.45)',
+      'rgba(255,205,80,.7)'], 260, 0.8, 2.6); // pintinhas da casca
+  });
+  TEX.mango.wrapT = THREE.ClampToEdgeWrapping;
   TEX.cloud = canvasTex(256, 128, (cx, w, h) => {
     cx.clearRect(0, 0, w, h);
     for (let i = 0; i < 26; i++) {
@@ -890,12 +907,62 @@ function spawnObstacle(type, lane, z) {
   scene.add(o); obstacles.push(o);
   return o;
 }
-function spawnSeedLine(lane, z, n) {
+// manga coletável (antes era a sementinha amarela): corpo oval deformado
+// de esfera — bojudinha embaixo, afinando no topo, levemente curvada —
+// com textura amarelo-alaranjada, cabinho e folhinha verde. Geometria e
+// materiais compartilhados entre todas as mangas pra não pesar.
+let mangoAssets = null;
+function getMangoAssets() {
+  if (mangoAssets) return mangoAssets;
+  const bodyGeo = new THREE.SphereGeometry(0.3, 20, 16);
+  const pos = bodyGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ny = y / 0.3; // -1 embaixo, +1 no topo
+    const width = 0.94 - 0.11 * ny; // embaixo mais larga, topo mais fino
+    pos.setXYZ(i,
+      x * width * (x > 0 ? 0.95 : 1) + 0.045 * ny, // leve curva de manga
+      y * 1.14,
+      z * (0.8 - 0.04 * ny));
+  }
+  bodyGeo.computeVertexNormals();
+  mangoAssets = {
+    bodyGeo,
+    bodyMat: new THREE.MeshLambertMaterial({
+      map: TEX.mango, emissive: 0x7a3800, emissiveIntensity: 0.32 }),
+    leafGeo: new THREE.SphereGeometry(1, 12, 8),
+    leafMat: new THREE.MeshLambertMaterial({
+      color: 0x2e8b3a, emissive: 0x0d3312, emissiveIntensity: 0.35 }),
+    veinGeo: new THREE.BoxGeometry(0.4, 0.014, 0.02),
+    veinMat: mat(0x7fc96a),
+    stemGeo: new THREE.CylinderGeometry(0.024, 0.036, 0.17, 6),
+    stemMat: mat(0x6e4525)
+  };
+  return mangoAssets;
+}
+function makeMango() {
+  const a = getMangoAssets();
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(a.bodyGeo, a.bodyMat);
+  body.castShadow = true; g.add(body);
+  const stem = new THREE.Mesh(a.stemGeo, a.stemMat); // cabinho
+  stem.position.set(0.055, 0.39, 0); stem.rotation.z = -0.38; g.add(stem);
+  const leaf = new THREE.Group(); // folhinha verde inclinada no topo
+  leaf.position.set(0.1, 0.46, 0); leaf.rotation.set(0, -0.3, -0.48);
+  const blade = new THREE.Mesh(a.leafGeo, a.leafMat);
+  blade.scale.set(0.24, 0.045, 0.095); blade.position.x = 0.17;
+  blade.castShadow = true; leaf.add(blade);
+  const vein = new THREE.Mesh(a.veinGeo, a.veinMat); // nervura da folha
+  vein.position.set(0.17, 0.04, 0); leaf.add(vein);
+  g.add(leaf);
+  return g;
+}
+function spawnSeedLine(lane, z, n) { // fileira de mangas pra coletar
   for (let i = 0; i < (n || 6); i++) {
-    const s = ball(0.24, 0xffc93c, LANES[lane + 1], 0.85, z - i * 2.1);
-    s.material = new THREE.MeshBasicMaterial({ color: 0xffc93c });
-    const inner = ball(0.13, 0xc1121f, 0, 0, 0); inner.material = new THREE.MeshBasicMaterial({ color: 0xc1121f });
-    s.add(inner); s.userData.lane = lane; s.userData.baseX = LANES[lane + 1];
+    const s = makeMango();
+    s.position.set(LANES[lane + 1], 0.85, z - i * 2.1);
+    s.userData.lane = lane; s.userData.baseX = LANES[lane + 1];
+    s.userData.baseY = 0.85; s.userData.bobPhase = Math.random() * 6.28;
     placeOnTrack(s);
     scene.add(s); seedsArr.push(s);
   }
@@ -907,7 +974,7 @@ function fmtTime(s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60
 function updateHUD() {
   els.distance.textContent = fmtDist(state.distance);
   els.timer.textContent = fmtTime(state.time);
-  els.seeds.textContent = '🌰 ' + state.seeds;
+  els.seeds.textContent = '🥭 ' + state.seeds;
   els.lives.textContent = '❤️'.repeat(Math.max(0, state.lives)) + '🖤'.repeat(Math.max(0, 3 - state.lives));
   els.record.textContent = fmtDist(Math.max(state.record, state.distance));
   els['chaos-fill'].style.width = state.chaos + '%';
@@ -977,7 +1044,7 @@ function startRun() {
   processQueue(); // presentes guardados disparam na nova corrida
 }
 // Corgi (299): a nave levanta o corredor, leva ele de volta e solta na
-// largada — distância, tempo, sementes e vidas zeram/recomeçam, a onça
+// largada — distância, tempo, mangas e vidas zeram/recomeçam, a onça
 // volta a perseguir atrás. Fila/efeitos da live e herói x vilão continuam.
 function startCorgiReturn() {
   state.corgiReturn = GIFTS.piranhas.dur;
@@ -1038,7 +1105,7 @@ function endRun(caughtByJaguar) {
   els['end-stats'].innerHTML =
     '<div class="stat"><b>' + fmtDist(state.distance) + '</b><span>DISTÂNCIA</span></div>' +
     '<div class="stat"><b>' + fmtTime(state.time) + '</b><span>TEMPO</span></div>' +
-    '<div class="stat"><b>🌰 ' + state.seeds + '</b><span>SEMENTES</span></div>' +
+    '<div class="stat"><b>🥭 ' + state.seeds + '</b><span>MANGAS</span></div>' +
     '<div class="stat"><b>' + fmtDist(state.record) + '</b><span>RECORDE</span></div>';
   els['hero-villain'].innerHTML =
     '<div><h3>🦸 Herói da corrida</h3>' + rankHTML(state.heroes) + '</div>' +
@@ -1251,14 +1318,14 @@ function activateGift(item) {
 }
 function applyGiftEffect(key) {
   switch (key) {
-    case 'gg': state.seeds += 20; toast('🌰 +20 sementes!'); break;
+    case 'gg': state.seeds += 20; toast('🥭 +20 mangas!'); break;
     case 'other': state.seeds += 10; break;
     case 'candy_cane': state.shield = Math.max(state.shield, 7); toast('🍬 Escudo da bengala doce!'); break;
     case 'perfume': state.boost = 6; state.invuln = Math.max(state.invuln, 2); toast('🌸 Fôlego extra!'); break;
     case 'capybara': state.capy = 10; capyMesh.visible = true; toast('🦫 Monta na capivara! Ela derruba tudo por 10s'); break;
     case 'heart_me':
       if (state.lives < 3) { state.lives += 1; toast('🦦 A lontra trouxe uma vida!'); }
-      else { state.seeds += 30; toast('🦦 Lontra trouxe 30 sementes!'); }
+      else { state.seeds += 30; toast('🦦 Lontra trouxe 30 mangas!'); }
       state.magnet = 5; break;
     case 'rose':
       for (let i = 0; i < 5; i++) spawnObstacle('banana', Math.floor(Math.random() * 3) - 1, -55 - i * 9);
@@ -1276,7 +1343,7 @@ function applyGiftEffect(key) {
       if (navigator.vibrate) navigator.vibrate([220, 90, 220, 90, 320]);
       toast('🌴 Terremoto! A tela tá tremendo!', 2600); break;
     case 'piranhas': startCorgiReturn(); break;
-    case 'galaxy': state.dark = 12; toast('🌌 Noite escura... só as sementes brilham'); break;
+    case 'galaxy': state.dark = 12; toast('🌌 Noite escura... só as mangas brilham'); break;
   }
   updateHUD();
 }
@@ -1649,6 +1716,10 @@ function tick(now) {
     if (state.magnet > 0 && s.position.z > -14 && s.position.z < 2) {
       s.userData.baseX += (state.laneX - s.userData.baseX) * dt * 6;
       s.position.y += (1 + state.y - s.position.y) * dt * 6;
+    } else { // manga flutuando: sobe e desce de leve, balançando a folhinha
+      s.position.y = (s.userData.baseY || 0.85) +
+        Math.sin(t * 3.2 + (s.userData.bobPhase || 0)) * 0.07;
+      s.rotation.z = Math.sin(t * 2.4 + (s.userData.bobPhase || 0)) * 0.12;
     }
     placeOnTrack(s);
     if (state.running && Math.abs(s.position.z) < 0.9 && Math.abs(s.userData.baseX - state.laneX) < 1 &&
