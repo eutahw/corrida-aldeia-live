@@ -29,7 +29,7 @@ const GIFTS = {
   mustache:     { name:'Chapéu e Bigode', coins:99, help:false, dur:12, img:'img/mustache.png', desc:'furacão empurra de faixa', weight:50 },
   super_gg:     { name:'Super GG', coins:100, help:false, dur:15, emoji:'🏹', desc:'arco e flecha: toque pra acertar obstáculos', weight:60 },
   coconut_tree: { name:'Coqueiro', coins:199, help:false, dur:20, img:'img/coconut_tree.png', desc:'chuva forte e lama, visão turva', weight:70 },
-  piranhas:     { name:'Corgi', coins:299, help:false, dur:9, img:'img/corgi.png', desc:'nave do corgi abduz o corredor', weight:90 },
+  piranhas:     { name:'Corgi', coins:299, help:false, dur:5, img:'img/corgi.png', desc:'nave do corgi te leva de volta pro início', weight:90 },
   galaxy:       { name:'Galáxia', coins:1000, help:false, dur:12, img:'img/galaxy.png', desc:'noite escura na trilha', weight:100 },
   other:        { name:'Presente', coins:1, help:true, dur:2, emoji:'🎁', desc:'+10 sementes', weight:5 }
 };
@@ -44,7 +44,7 @@ const state = {
   record:Number(localStorage.getItem('corrida-aldeia-recorde') || 0),
   chaos:0, invasion:0, invasionKind:0, zone:'estrada', zoneDist:0,
   active:[], queue:[], heroes:{}, villains:{}, sound:localStorage.getItem('corrida-som') !== 'nao',
-  abducted:0, bow:0, shield:0, magnet:0, capy:0, slippery:0, rain:0, dark:0, hurricane:0, dino:0,
+  corgiReturn:0, corgiResetDone:false, bow:0, shield:0, magnet:0, capy:0, slippery:0, rain:0, dark:0, hurricane:0, dino:0,
   curve:0, curveTarget:0, curveDist:0, boost:0, speedMark:0,
   // onça perseguidora: jaguar = segundos visível atrás, jaguarThreat =
   // perseguição causada por tropeço (tropeçar de novo com ela colada = pega)
@@ -341,7 +341,7 @@ function bendGround(mesh) { // dobra os vértices do chão/estrada
   pos.needsUpdate = true;
 }
 function updateCurve(dt) {
-  if (state.running && state.abducted <= 0 && state.rescue <= 0) {
+  if (state.running && state.corgiReturn <= 0 && state.rescue <= 0) {
     state.curveDist += state.speed * dt * 0.62;
     if (state.curveDist > 190 + Math.random() * 130) {
       state.curveDist = 0;
@@ -552,7 +552,7 @@ function buildCompanions() {
   dinoMesh.children[dinoMesh.children.length - 1].rotation.x = Math.PI / 2.4;
   [[-0.3], [0.3]].forEach((p) => dinoMesh.add(cyl(0.14, 0.17, 0.8, 0x2f8a45, p[0], 0.4, 0.25)));
   dinoMesh.visible = false; scene.add(dinoMesh);
-  // nave do corgi (imagem recortada da pesca)
+  // nave do corgi: leva o corredor de volta pra largada (imagem da pesca)
   shipMesh = new THREE.Group();
   const tex = new THREE.TextureLoader().load('img/corgi_nave.png');
   if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
@@ -839,11 +839,44 @@ function updateHUD() {
   els['chaos-fill'].style.width = state.chaos + '%';
   els['chaos-pct'].textContent = state.chaos + '%';
 }
-let toastTimer = null;
+// Filas de exibição dos quadradinhos foscos do ladinho da pista:
+// presente fica 5s; aviso do jogo fica o tempo dele. Um de cada vez em
+// cada fila, em sequência — nada sobrepõe nem apaga a mensagem anterior.
+// O aviso desce pra baixo do banner de presente quando os dois aparecem.
+const BANNER_MS = 5000;
+const bannerQueue = [];
+let bannerShowing = false;
+const toastQueue = [];
+let toastShowing = false;
+function placeToast() {
+  if (els.toast.classList.contains('hidden')) return;
+  const landscape = window.innerWidth > window.innerHeight && window.innerHeight <= 520;
+  const baseTop = Math.round(window.innerHeight *
+    (landscape ? 0.16 : window.innerWidth <= 640 ? 0.185 : 0.18));
+  const bannerVisible = bannerShowing && !els.banner.classList.contains('hidden');
+  els.toast.style.top = (bannerVisible
+    ? Math.max(baseTop, els.banner.offsetTop + els.banner.offsetHeight + 10)
+    : baseTop) + 'px';
+}
+window.addEventListener('resize', placeToast);
 function toast(msg, ms) {
-  els.toast.textContent = msg; els.toast.classList.remove('hidden');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.add('hidden'), ms || 2200);
+  toastQueue.push({ msg: String(msg), ms: ms || 2200 });
+  processToastQueue();
+}
+function processToastQueue() {
+  if (toastShowing) return;
+  const next = toastQueue.shift();
+  if (!next) { els.toast.classList.add('hidden'); return; }
+  toastShowing = true;
+  els.toast.classList.add('hidden');
+  els.toast.textContent = next.msg;
+  void els.toast.offsetWidth; // reinicia a animação de entrada
+  els.toast.classList.remove('hidden');
+  placeToast();
+  setTimeout(() => {
+    toastShowing = false;
+    processToastQueue();
+  }, next.ms);
 }
 function startRun() {
   ensureAudio();
@@ -854,6 +887,8 @@ function startRun() {
   state.lane = 0; state.laneX = 0; state.y = 0; state.vy = 0;
   state.sliding = 0; state.invuln = 0; state.stumble = 0; state.zone = 'estrada'; state.zoneDist = 0;
   state.caught = false; state.jaguarCatch = 0; state.lastTripAt = -99; jaguarX = 0.95;
+  state.corgiReturn = 0; state.corgiResetDone = false;
+  if (shipMesh) shipMesh.visible = false;
   state.rescue = 0; els.rescue.classList.add('hidden');
   runPhase = 0; mountK = 0; airK = 0; slideK = 0;
   state.heroes = {}; state.villains = {};
@@ -867,8 +902,56 @@ function startRun() {
   updateHUD();
   processQueue(); // presentes guardados disparam na nova corrida
 }
+// Corgi (299): a nave levanta o corredor, leva ele de volta e solta na
+// largada — distância, tempo, sementes e vidas zeram/recomeçam, a onça
+// volta a perseguir atrás. Fila/efeitos da live e herói x vilão continuam.
+function startCorgiReturn() {
+  state.corgiReturn = GIFTS.piranhas.dur;
+  state.corgiResetDone = false;
+  if (shipMesh) shipMesh.visible = true;
+  sfx.ufo();
+  toast('🛸 O corgi te pegou pra voltar pro início!', 2800);
+}
+function resetRunToStart() {
+  // a distância que ele já correu conta pro recorde antes de zerar
+  if (state.distance > state.record) {
+    state.record = Math.floor(state.distance);
+    localStorage.setItem('corrida-aldeia-recorde', String(state.record));
+  }
+  // relógio da corrida volta a zero sem encurtar os efeitos ativos:
+  // desloca o fim de cada um pelo tempo já corrido
+  const elapsed = state.time;
+  state.active.forEach((a) => { a.endsAt -= elapsed; });
+  state.distance = 0; state.time = 0; state.seeds = 0; state.lives = 3;
+  state.speed = 12.5; state.speedMark = 0;
+  state.curve = 0; state.curveTarget = 0; state.curveDist = 0;
+  state.lane = 0; state.laneX = 0; state.y = 0; state.vy = 0;
+  state.sliding = 0; state.invuln = 0; state.stumble = 0;
+  state.zone = 'estrada'; state.zoneDist = 0;
+  state.caught = false; state.jaguarCatch = 0; state.lastTripAt = -99; jaguarX = 0.95;
+  state.jaguar = 0; state.jaguarDur = 0; state.jaguarThreat = false; state.jaguarRoar = 0;
+  if (jaguarMesh) jaguarMesh.visible = false;
+  runPhase = 0; mountK = 0; airK = 0; slideK = 0;
+  obstacles.splice(0).forEach((o) => scene.remove(o));
+  seedsArr.splice(0).forEach((o) => scene.remove(o));
+  arrows.splice(0).forEach((o) => scene.remove(o));
+  spawnTimer = 1.2; seedTimer = 0.6;
+  updateHUD(); renderEffects();
+}
+function finishCorgiReturn() {
+  state.corgiReturn = 0;
+  if (shipMesh) shipMesh.visible = false;
+  state.invuln = 2;
+  jaguarAppear(4.2, false); // largada de novo: onça rugindo atrás
+  toast('🏁 De volta à largada — distância zerada!', 2800);
+  updateHUD();
+  if (state.chaos >= 100 && state.invasion <= 0) startInvasion();
+  processQueue();
+}
 function endRun(caughtByJaguar) {
   state.running = false; state.over = true;
+  state.corgiReturn = 0; state.corgiResetDone = false;
+  if (shipMesh) shipMesh.visible = false;
   state.rescue = 0; els.rescue.classList.add('hidden');
   const isRecord = state.distance > state.record;
   if (isRecord) {
@@ -917,23 +1000,23 @@ window.__avatarFallback = function (name, size) {
 };
 
 function moveLane(dir) {
-  if (!state.running || state.abducted > 0 || state.caught || state.rescue > 0) return;
+  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0) return;
   let next = Math.max(-1, Math.min(1, state.lane + dir));
   if (state.slippery > 0 && Math.random() < 0.45) // escorregou: vai além
     next = Math.max(-1, Math.min(1, next + dir));
   if (next !== state.lane) { state.lane = next; noise(0.12, 0.05, 900); }
 }
 function jump() {
-  if (!state.running || state.abducted > 0 || state.caught || state.rescue > 0) return;
+  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0) return;
   if (state.y <= 0.01) { state.vy = 9.2; state.sliding = 0; sfx.jump(); }
 }
 function slide() {
-  if (!state.running || state.abducted > 0 || state.caught || state.rescue > 0) return;
+  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0) return;
   if (state.y > 0.4) state.vy = Math.min(state.vy, -11);
   state.sliding = 0.72; sfx.slide();
 }
 function trip(ob) {
-  if (state.invuln > 0 || state.abducted > 0 || state.caught || state.rescue > 0) return;
+  if (state.invuln > 0 || state.corgiReturn > 0 || state.caught || state.rescue > 0) return;
   if (state.capy > 0) { // montado na capivara: ela derruba e protege
     if (ob) breakObstacle(ob);
     return;
@@ -990,8 +1073,7 @@ function rescueWithHeartMe(item) {
   state.jaguar = 2.4; state.jaguarDur = 3.8; state.jaguarThreat = false;
   score(state.heroes, item, GIFTS.heart_me.weight);
   sfx.fanfare();
-  showBanner(item, false);
-  els.banner.querySelector('p').textContent = '💗 SALVOU! Vida extra — corre, Tahw!';
+  showBanner(item, false, '💗 SALVOU! Vida extra — corre, Tahw!');
   toast('💗 Heart Me salvou! +1 vida', 3000);
   updateHUD(); renderEffects(); processQueue();
 }
@@ -1002,18 +1084,37 @@ function rescueExpired() {
 }
 
 // ------------------------------------------------------------- presentes
-function showBanner(item, queued) {
+// Fila de EXIBIÇÃO do quadradinho fosco: cada mensagem de presente fica
+// 5 segundos na tela e a próxima só entra depois, em sequência — presente
+// que chega no mesmo segundo espera, sem sobrepor nem apagar o anterior.
+// Vale pro banner de disparo, pro de fila, pro resgate e pro seguidor novo.
+function showBanner(item, queued, message) {
+  bannerQueue.push({ item: { ...item }, queued: !!queued, message: message || null });
+  processBannerQueue();
+}
+function processBannerQueue() {
+  if (bannerShowing) return;
+  const next = bannerQueue.shift();
+  if (!next) { els.banner.classList.add('hidden'); placeToast(); return; }
+  bannerShowing = true;
+  const item = next.item;
   const g = GIFTS[item.key] || GIFTS.other;
+  els.banner.classList.add('hidden');
   els.banner.innerHTML =
     '<div class="banner-avatar">' + avatarHTML(item, 64) +
     (g.img ? '<img class="banner-gift" src="' + g.img + '" alt="">'
            : '<span class="banner-gift-emoji">' + (g.emoji || '🎁') + '</span>') + '</div>' +
     '<div class="banner-text"><h2>' + escapeHTML(item.from) + '</h2>' +
     '<div class="banner-gift-name">mandou ' + escapeHTML(g.name) + '!</div>' +
-    '<p>' + (queued ? '⏳ guardado na fila — ' : '') + escapeHTML(g.desc) + '</p></div>';
+    '<p>' + escapeHTML(next.message ||
+      ((next.queued ? '⏳ guardado na fila — ' : '') + g.desc)) + '</p></div>';
+  void els.banner.offsetWidth; // reinicia a animação de entrada a cada mensagem
   els.banner.classList.remove('hidden');
-  clearTimeout(showBanner._t);
-  showBanner._t = setTimeout(() => els.banner.classList.add('hidden'), 3400);
+  placeToast(); // aviso do jogo desce pra não ficar embaixo do banner
+  setTimeout(() => {
+    bannerShowing = false;
+    processBannerQueue(); // próximo da fila entra, ou o quadradinho some
+  }, BANNER_MS);
 }
 function receiveGift(ev) {
   const key = GIFTS[ev.giftKey] ? ev.giftKey : 'other';
@@ -1031,18 +1132,24 @@ function receiveGift(ev) {
     state.queue.push({ key, from: ev.from || 'Visitante', avatar: ev.avatar || null, uniqueId: ev.uniqueId || null });
     state.chaos = Math.min(100, state.chaos + 3);
   }
-  if (state.chaos >= 100 && state.invasion <= 0 && state.rescue <= 0) startInvasion();
+  if (state.chaos >= 100 && state.invasion <= 0 && state.rescue <= 0 &&
+      state.corgiReturn <= 0) startInvasion();
   updateHUD(); renderEffects();
   if (!rescued) {
     const first = state.queue[state.queue.length - count];
-    const willWait = !state.running || state.rescue > 0 || state.active.length >= 3 ||
+    const willWait = !state.running || state.rescue > 0 || state.corgiReturn > 0 ||
+      state.caught || state.active.length >= 3 ||
       state.active.some((a) => a.key === key);
     showBanner(first, willWait);
   }
   processQueue();
 }
 function processQueue() {
-  if (!state.running || state.rescue > 0) { renderEffects(); return; }
+  // durante o resgate, o bote da onça ou o retorno do corgi, presente
+  // novo espera na fila e só dispara quando a corrida volta
+  if (!state.running || state.rescue > 0 || state.caught || state.corgiReturn > 0) {
+    renderEffects(); return;
+  }
   let progressed = true;
   while (progressed && state.active.length < 3) {
     progressed = false;
@@ -1091,7 +1198,7 @@ function applyGiftEffect(key) {
     case 'mustache': state.hurricane = 12; toast('🌪️ Furacão na trilha!'); break;
     case 'super_gg': state.bow = 15; toast('🏹 Arco e flecha: toque pra atirar!'); break;
     case 'coconut_tree': state.rain = 20; toast('🌴 Chuva forte na mata!'); break;
-    case 'piranhas': state.abducted = 9; shipMesh.visible = true; sfx.ufo(); toast('🛸 O corgi te abduziu!'); break;
+    case 'piranhas': startCorgiReturn(); break;
     case 'galaxy': state.dark = 12; toast('🌌 Noite escura... só as sementes brilham'); break;
   }
   updateHUD();
@@ -1136,7 +1243,7 @@ function renderEffects() {
   }).join('');
 }
 function shootArrow() {
-  if (state.bow <= 0 || !state.running || state.rescue > 0) return;
+  if (state.bow <= 0 || !state.running || state.rescue > 0 || state.corgiReturn > 0) return;
   const target = obstacles
     .filter((o) => o.position.z < -3 && o.position.z > -70 && o.userData.type !== 'mud')
     .sort((a, b) => b.position.z - a.position.z)[0];
@@ -1192,7 +1299,7 @@ function tick(now) {
 
   if (state.running) {
     if (state.rescue <= 0) state.time += dt; // relógio para na janela de resgate
-    const abducted = state.abducted > 0;
+    const returning = state.corgiReturn > 0;
     if (state.rescue > 0) { // janela de espera: mundo freia, contagem na tela
       state.speed = Math.max(0, state.speed - dt * 14);
       state.distance += state.speed * dt * 0.62;
@@ -1210,7 +1317,7 @@ function tick(now) {
         state.jaguarCatch -= dt;
         if (state.jaguarCatch <= 0) { state.jaguarCatch = 0; endRun(true); }
       }
-    } else if (!abducted) {
+    } else if (!returning) {
       // rampa de velocidade: tranquilo no começo, rápido e tenso longe.
       // 0m≈12,5 · 500m≈17 · 1km≈20 · 2km≈26 · 3,5km≈32 · teto 42
       const targetSpeed = Math.min(42, 12.5 + 30 * (1 - Math.exp(-state.distance / 2900))) +
@@ -1230,13 +1337,18 @@ function tick(now) {
     if (state.rescue <= 0)
       ['shield','magnet','capy','slippery','rain','dark','hurricane','dino','bow','invuln','stumble','boost']
         .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
-    if (state.abducted > 0) {
-      state.abducted -= dt;
-      if (state.abducted <= 0) { shipMesh.visible = false; state.invuln = 2; toast('🛸 A nave te devolveu!'); }
+    if (state.corgiReturn > 0) {
+      state.corgiReturn -= dt;
+      // no meio da viagem a corrida zera: ele já está a caminho da largada
+      if (!state.corgiResetDone && state.corgiReturn <= GIFTS.piranhas.dur / 2) {
+        state.corgiResetDone = true;
+        resetRunToStart();
+      }
+      if (state.corgiReturn <= 0) finishCorgiReturn();
     }
     if (state.dino <= 0) dinoMesh.visible = false;
     // onça fica pra trás com o tempo (pausa se a nave do corgi levou ele)
-    if (state.jaguar > 0 && !abducted && !state.caught && state.rescue <= 0) {
+    if (state.jaguar > 0 && !returning && !state.caught && state.rescue <= 0) {
       state.jaguar -= dt;
       if (state.jaguar <= 0) { state.jaguar = 0; state.jaguarThreat = false; }
     }
@@ -1244,7 +1356,7 @@ function tick(now) {
     const before = state.active.length;
     state.active = state.active.filter((a) => a.endsAt > state.time);
     if (state.active.length !== before) processQueue(); else if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) renderEffects();
-    if (state.invasion > 0 && state.rescue <= 0) {
+    if (state.invasion > 0 && state.rescue <= 0 && !returning) {
       state.invasion -= dt;
       if (state.invasion <= 0) { state.chaos = 0; state.invasionKind += 1; }
     }
@@ -1253,7 +1365,7 @@ function tick(now) {
     // dino morde de vez em quando
     if (state.dino > 0 && !state.caught && state.rescue <= 0 && Math.random() < dt * 0.22 && state.y <= 0.01) trip(null);
     // spawn
-    if (!abducted && !state.caught && state.rescue <= 0) {
+    if (!returning && !state.caught && state.rescue <= 0) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         // espaçamento em metros: continua justo mesmo correndo muito
@@ -1274,7 +1386,7 @@ function tick(now) {
   }
 
   updateCurve(dt);
-  const move = state.running && state.abducted <= 0 ? state.speed * dt : 0;
+  const move = state.running && state.corgiReturn <= 0 ? state.speed * dt : 0;
   if (groundMesh) { bendGround(groundMesh); bendGround(roadMesh); }
   for (const c of clouds) {
     if (c.userData.drift) {
@@ -1291,26 +1403,37 @@ function tick(now) {
     if (state.y <= 0) { state.y = 0; state.vy = 0; noise(0.1, 0.05, 500); }
   }
   if (state.sliding > 0) state.sliding -= dt;
-  let liftY = 0;
-  if (state.abducted > 0) { // sobe pro feixe, some com a nave, volta
-    const p = 1 - state.abducted / 9;
-    liftY = p < 0.25 ? (p / 0.25) * 4.6 : p > 0.8 ? ((1 - p) / 0.2) * 4.6 : 4.6;
-    shipMesh.position.set(state.laneX + curveOffset(-2.5), 6.4 + Math.sin(t * 2) * 0.2, -2.5);
+  let liftY = 0, returnX = state.laneX, returnZ = 0;
+  if (state.corgiReturn > 0) {
+    // nave desce, levanta ele no feixe, volta com ele pra trás (a corrida
+    // zera no meio da viagem), retorna e solta ele na largada
+    const p = 1 - state.corgiReturn / GIFTS.piranhas.dur;
+    const smoothstep = (a, b, x) => {
+      const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return k * k * (3 - 2 * k);
+    };
+    const liftK = smoothstep(0, 0.24, p) * (1 - smoothstep(0.76, 1, p));
+    const travelK = smoothstep(0.24, 0.5, p) * (1 - smoothstep(0.5, 0.76, p));
+    liftY = liftK * 4.6 + travelK * 1.1;
+    returnX = state.laneX * (1 - travelK);
+    returnZ = travelK * 2.3;
+    shipMesh.position.set(returnX + curveOffset(-2.5 + returnZ),
+      8.1 - liftK * 1.7 + travelK * 1.1 + Math.sin(t * 2) * 0.15, -2.5 + returnZ);
     runner.rotation.y += dt * 5;
   } else runner.rotation.y = (LANES[state.lane + 1] - state.laneX) * -0.14 + curveYaw(-6);
-  runner.position.set(state.laneX, state.y + liftY, 0);
+  runner.position.set(returnX, state.y + liftY, returnZ);
 
   // ritmo da passada acompanha a velocidade (mais rápido = passada mais rápida)
   const grounded = state.y <= 0.01;
   const runningNow = state.running && grounded && state.sliding <= 0 &&
-    state.abducted <= 0 && !state.caught && state.rescue <= 0;
+    state.corgiReturn <= 0 && !state.caught && state.rescue <= 0;
   if (runningNow) runPhase += dt * (7.5 + state.speed * 0.34);
   const smooth = (cur, target, rate) => cur + (target - cur) * Math.min(1, dt * rate);
   runAmp = smooth(runAmp, runningNow ? 1 : 0, 7);
   airK = smooth(airK, grounded ? 0 : 1, 11);
   slideK = smooth(slideK, state.sliding > 0 && grounded ? 1 : 0, 13);
   // montaria: sobe na capivara e desce com transição suave
-  const mountTarget = state.capy > 0 && state.abducted <= 0 && !state.caught && state.rescue <= 0 ? 1 : 0;
+  const mountTarget = state.capy > 0 && state.corgiReturn <= 0 && !state.caught && state.rescue <= 0 ? 1 : 0;
   mountK = smooth(mountK, mountTarget, 3.6);
   if (mountK < 0.02 && mountTarget === 0) mountK = 0;
   if (capyMesh.visible || mountK > 0) capyPhase += dt * (5.5 + state.speed * 0.42);
@@ -1341,8 +1464,8 @@ function tick(now) {
   legLScale = lerp(legLScale, 0.92, mountK); legRScale = lerp(legRScale, 0.92, mountK);
   armLX = lerp(armLX, 0.62, mountK); armRX = lerp(armRX, 0.62, mountK);
   armLZ = lerp(armLZ, 0.2, mountK); armRZ = lerp(armRZ, -0.2, mountK);
-  // resgate/bote: braços pra cima pedindo socorro, pernas chutando
-  const panicK = state.rescue > 0 || state.caught ? 1 : 0;
+  // resgate/bote/nave do corgi: braços pra cima, pernas chutando
+  const panicK = state.rescue > 0 || state.caught || state.corgiReturn > 0 ? 1 : 0;
   if (panicK) {
     armLZ = -1.15 + Math.sin(t * 13) * 0.3; armRZ = 1.15 - Math.sin(t * 13) * 0.3;
     armLX = 0.25; armRX = 0.25;
@@ -1367,7 +1490,7 @@ function tick(now) {
   runnerPose.rotation.z = Math.sin(runPhase) * 0.045 * runAmp - curveLean +
     (state.stumble > 0 ? Math.sin(t * 30) * 0.13 : 0);
   runnerPose.rotation.x = -0.09 * runAmp - airK * 0.06 + slideK * 0.78 + mountK * 0.04;
-  runner.visible = !(state.invuln > 0 && state.abducted <= 0 && !state.caught &&
+  runner.visible = !(state.invuln > 0 && state.corgiReturn <= 0 && !state.caught &&
     state.rescue <= 0 && Math.floor(t * 9) % 2 === 0);
   const shadow = runner.getObjectByName('shadow');
   if (shadow) {
@@ -1430,7 +1553,7 @@ function tick(now) {
     }
     if (o.position.z > 7) { scene.remove(o); obstacles.splice(i, 1); continue; }
     if (state.running && !o.userData.hit && Math.abs(o.position.z) < 0.75 &&
-        Math.abs(o.userData.baseX - state.laneX) < 0.95 && state.abducted <= 0) {
+        Math.abs(o.userData.baseX - state.laneX) < 0.95 && state.corgiReturn <= 0) {
       const type = o.userData.type;
       const jumping = state.y > 0.75, sliding = state.sliding > 0;
       if (type === 'branch') { if (!sliding) { o.userData.hit = true; trip(o); } }
@@ -1617,8 +1740,8 @@ function connectWS() {
     if (data.type === 'status') setStatusUI(data.state, data.error || data.message);
     else if (data.type === 'gift') receiveGift(data);
     else if (data.type === 'follow') {
-      showBanner({ key: 'heart_me', from: data.from, avatar: data.avatar }, false);
-      els.banner.querySelector('p').textContent = '💚 novo seguidor na aldeia!';
+      showBanner({ key: 'heart_me', from: data.from, avatar: data.avatar }, false,
+        '💚 novo seguidor na aldeia!');
     }
   };
   ws.onclose = () => setTimeout(connectWS, 3000);
