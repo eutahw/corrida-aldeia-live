@@ -54,7 +54,7 @@ assert(game.includes('legLX = sw * 0.92') && game.includes('armLX = sw2 * 0.78')
 // capivara de montaria
 assert(game.includes('monta na capivara por 10s'), 'capivara é montaria por 10s');
 assert(game.includes('mountK') && game.includes('capyParts.legs'), 'montaria com galope animado');
-assert(game.includes("state.capy > 0 && o.position.z > -8"), 'capivara derruba tudo na faixa');
+assert(game.includes("state.capy > 0 && state.macaw <= 0 && o.position.z > -8"), 'capivara derruba tudo na faixa (fora do voo da arara)');
 assert(game.includes('montado na capivara: ela derruba e protege'), 'montado não tropeça');
 // janela de resgate com Heart Me
 assert(game.includes('function startRescue') && game.includes('state.rescue = 10'), 'janela de resgate de 10s');
@@ -234,6 +234,51 @@ assert(game.includes("'<div class=\"ticker-item\">' + giftIcon(g, 36)") &&
   css.includes('.ticker-item img{width:36px;height:36px'),
   'ícones dos presentes maiores na listinha');
 
+// compartilhar a live: arara azul puxa o corredor pra voar pegando mangas no céu
+assert(serverSrc.includes('WebcastEvent.SHARE') &&
+  serverSrc.includes("broadcast({ type: 'share', from: userNameOf(data),") &&
+  serverSrc.includes('avatar: avatarOf(data), uniqueId: uniqueIdOf(data)'),
+  'servidor repassa share com nome, avatar e uniqueId');
+assert(game.includes("else if (data.type === 'share') receiveShare(data);"),
+  'jogo escuta o evento de compartilhar');
+assert(game.includes('function receiveShare') && game.includes('function startMacawFlight') &&
+  game.includes('const MACAW_DUR = 7'),
+  'compartilhar chama a arara por 7s de voo');
+assert(game.includes('arara do compartilhar: azul com vermelho e verde') &&
+  game.includes('0x1464d2') && game.includes('0xe63946') && game.includes('0x2fbf71') &&
+  game.includes('macawParts.wings') && game.includes('bico curvo de arara') &&
+  game.includes('rabo longo de arara'),
+  'arara 3D azul/vermelha/verde com asas batendo, rabo longo e bico curvo');
+assert(game.includes('function drawMacawTag') && game.includes('plaquinha com nome') &&
+  game.includes("cx.fillText('compartilhou a live!") &&
+  game.includes('fotinha em círculo'),
+  'plaquinha com nome e fotinha de quem compartilhou junto da arara');
+assert(game.includes('function spawnSkyMangoes') && game.includes('trilha de mangas no céu') &&
+  game.includes('m.userData.baseY = 4.05') && game.includes('m.userData.sky = true'),
+  'trilha de mangas no céu durante o voo');
+assert(game.includes('function macawLift') && game.includes('runnerLiftY = macawLift()') &&
+  game.includes('pendurado na arara: braços pra cima segurando, pernas balançando'),
+  'arara puxa o corredor pra cima, pendurado de pernas balançando');
+assert(game.includes('Math.abs(s.position.y - (0.9 + state.y + runnerLiftY)) < 1.25'),
+  'coleta de manga considera a altura do voo');
+assert(game.includes('voando com a arara: invencível, obstáculos passam embaixo') &&
+  game.includes('state.macaw <= 0) { // voando com a arara, o obstáculo passa embaixo'),
+  'invencível voando: obstáculo passa embaixo sem derrubar');
+assert(game.includes('state.macawQueue.push(person)') &&
+  game.includes('function processMacawQueue') &&
+  game.includes('próximo compartilhamento da fila já entra'),
+  'compartilhou voando: espera na fila e entra depois');
+assert(game.includes("item.key === 'share'") &&
+  game.includes("'compartilhou a live! 🦜'") &&
+  game.includes('a arara azul te puxou pra voar e pegar mangas no céu!'),
+  'banner fosco avisa quem compartilhou e a arara puxando');
+assert(game.includes('data-share="1"') && game.includes('arara te puxa pra voar') &&
+  game.includes("receiveShare({ from: 'Teste'"),
+  'botão de compartilhar no painel de teste escondido');
+assert(game.includes('<h4>🦜 Compartilhar a live</h4>') &&
+  html.includes('Quem compartilhar a live chama a arara azul'),
+  'tela inicial/regras mencionam compartilhar = arara');
+
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
   cwd: root,
@@ -266,6 +311,12 @@ async function main() {
     body: JSON.stringify({ gift: 'galaxy', from: 'Teste' })
   })).json();
   assert(demo.ok && demo.event.giftKey === 'galaxy', 'demo de presente');
+  const demoShare = await (await fetch(base + '/api/demo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ share: true, from: 'Teste' })
+  })).json();
+  assert(demoShare.ok && demoShare.event.type === 'share' &&
+    demoShare.event.from === 'Teste', 'demo de compartilhar (arara)');
   assert(!out.includes('@eutahw'), 'log não expõe a conta');
   console.log('smoke ok: servidor, página, imagem, demo e privacidade');
 }
