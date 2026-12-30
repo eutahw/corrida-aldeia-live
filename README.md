@@ -2,7 +2,7 @@
 
 Runner 3D leve estilo Subway Surfers, versão indígena: o personagem corre
 pela trilha da aldeia, desvia de troncos, pedras, galhos e lama, coleta
-sementes e bate o próprio recorde. A galera da live manda presentes que
+mangas e bate o próprio recorde. A galera da live manda presentes que
 ajudam ou atrapalham.
 
 ## Como é o jogo
@@ -30,7 +30,7 @@ ajudam ou atrapalham.
   primitivas com textura de rosetas desenhada em canvas, galopando e
   inclinando nas curvas junto com o corredor.
 - **Distância, tempo e recorde**: cronômetro e metros/km na tela,
-  recorde salvo no aparelho, sementes coletadas no caminho.
+  recorde salvo no aparelho, mangas coletadas no caminho.
 - **Curvas na estrada**: a pista faz curvas suaves pra esquerda e pra
   direita durante a corrida (o mundo dobra, o personagem e a câmera
   inclinam pra dentro da curva), sem mudar as 3 faixas nem as colisões.
@@ -75,10 +75,10 @@ em sequência, sem sobrepor nem apagar a anterior. Os avisos do jogo
 mesmo quadradinho fosco do ladinho, também um de cada vez em fila, e
 descem pra baixo do banner de presente quando os dois aparecem juntos.
 
-**Ajudam:** GG (+20 sementes) · Bengala Doce (escudo 7s) · Perfume
+**Ajudam:** GG (+20 mangas) · Bengala Doce (escudo 7s) · Perfume
 (fôlego/velocidade) · Capivara (**ele monta na capivara por 10s**:
 galopando com ele em cima, ela derruba tudo na faixa e protege do
-tropeço) · Heart Me (lontra traz vida extra + ímã de sementes por 5s;
+tropeço) · Heart Me (lontra traz vida extra + ímã de mangas por 5s;
 na janela de resgate de 10s, salva a corrida).
 
 **Atrapalham:** Rosa (macaco joga cascas de banana) · Amo você (pista
@@ -87,7 +87,7 @@ Dino (persegue e faz tropeçar) · Donut (lama na pista) · Chapéu e
 Bigode (furacão empurra de faixa) · Super GG (arco e flecha: toque pra
 acertar obstáculos) · Coqueiro (terremoto: a tela treme por 15s, difícil de desviar) · Corgi (a nave
 levanta o corredor, leva ele de volta e solta na largada: distância,
-tempo, sementes e vidas recomeçam do zero, com a onça atrás de novo) ·
+tempo, mangas e vidas recomeçam do zero, com a onça atrás de novo) ·
 Galáxia (noite escura).
 
 **Caos da Mata:** medidor enche 3% por presente; em 100%, invasão de
