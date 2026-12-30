@@ -279,6 +279,38 @@ assert(game.includes('<h4>🦜 Compartilhar a live</h4>') &&
   html.includes('Quem compartilhar a live chama a arara azul'),
   'tela inicial/regras mencionam compartilhar = arara');
 
+
+// mãos fazendo coração: câmera em primeira pessoa por 8s (sem pássaros)
+assert(game.includes("heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:8") &&
+  game.includes("desc:'câmera em primeira pessoa por 8s'"),
+  'mãos fazendo coração dura 8s no slot, descrição de primeira pessoa');
+assert(game.includes('state.firstPerson = 8') &&
+  game.includes("'boost','firstPerson']"),
+  'efeito de primeira pessoa dispara e o timer conta os 8s');
+assert(game.includes('let firstPersonK = 0') &&
+  game.includes('firstPersonTarget - firstPersonK') &&
+  game.includes('dt / 0.65') &&
+  game.includes('const fpBlend = firstPersonK * firstPersonK * (3 - 2 * firstPersonK)'),
+  'transição suave de câmera entrando e saindo, sem corte seco');
+assert(game.includes('const eyePos = {') && game.includes('const eyeLook = {') &&
+  game.includes('eyePos.x - camPos.x') && game.includes('eyeLook.z - camLook.z'),
+  'câmera mistura posição atrás dele com os olhos do corredor');
+assert(game.includes('function buildFirstPersonOverlay') &&
+  game.includes('camera.add(fpOverlay)') &&
+  game.includes('pulseira de sementes vermelhas e pretas') &&
+  game.includes('pontas das penas do cocar azul') &&
+  game.includes('function updateFirstPersonOverlay'),
+  'braços balançando e cocar azul nas bordas da primeira pessoa');
+assert(game.includes('part.material.opacity = 1 - firstPersonK') &&
+  game.includes('runner.visible = firstPersonK < 0.98'),
+  'corpo some conforme a câmera entra nos olhos dele');
+assert(game.includes('state.rescue <= 0 && !state.caught && state.corgiReturn <= 0') &&
+  game.includes('state.macaw <= 0 ? 1 : 0'),
+  'resgate/bote/corgi/arara puxam a câmera de volta pra trás dele');
+assert(!game.includes('spawnBirds') && !game.includes('pássaros tampam') &&
+  !html.includes('id="birds"') && !css.includes('#birds') && !css.includes('.bird'),
+  'pássaros tampando a visão saíram de vez');
+
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
   cwd: root,
