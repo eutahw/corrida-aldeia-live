@@ -127,7 +127,7 @@ let jaguarMesh = null; const jaguarParts = { legs: [] };
 let jaguarPhase = 0, jaguarX = 0;
 let camY = 6.1; // altura suave da câmera (o tremor entra por cima, sem acumular)
 let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
-const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [];
+const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [], mountains = [];
 
 // ---- texturas desenhadas em canvas (bonito sem pesar: nada de arquivo)
 let _seed = 7;
@@ -360,6 +360,66 @@ function updateCurve(dt) {
   // entra na curva devagar, sem tranco
   state.curve += (state.curveTarget - state.curve) * Math.min(1, dt * 0.22);
 }
+
+// ---- nuvens em parallax: vêm CONTRA o jogador, acompanhando o cenário
+// (antes ficavam paradas lá na frente, só derivando de ladinho).
+// Três camadas: longe passa devagar, perto passa rápido por cima e dos
+// lados, dando dimensão de movimento. Cada camada anda uma fração do
+// movimento do mundo (parallax), some com fade e recicla lá no fundo.
+// São 14 planos com a mesma textura desenhada em canvas: não pesa.
+const CLOUD_LAYERS = [
+  // longe: devagar, grande e suave; dissolve antes de ficar gigante
+  { count: 5, parallax: [0.16, 0.24], x: 52, y: [22, 34], w: [24, 38],
+    opacity: [0.5, 0.78], spawnZ: [-134, -120], startZ: [-126, -62],
+    fadeIn: [-134, -112], fadeOutZ: -68, endZ: -48 },
+  // meio: ritmo médio, atravessa o céu acompanhando a corrida
+  { count: 5, parallax: [0.34, 0.46], x: 38, y: [18, 28], w: [18, 28],
+    opacity: [0.72, 0.92], spawnZ: [-114, -100], startZ: [-98, -36],
+    fadeIn: [-114, -92], fadeOutZ: -42, endZ: -24 },
+  // perto: rápido, nasce dos lados e passa por cima da câmera
+  { count: 4, parallax: [0.62, 0.82], x: [9, 24], sideOnly: true, y: [14, 22], w: [12, 20],
+    opacity: [0.88, 1], spawnZ: [-92, -76], startZ: [-72, -12],
+    fadeIn: [-92, -72], fadeOutZ: -18, endZ: 5 }
+];
+function cloudRand(range) { return range[0] + Math.random() * (range[1] - range[0]); }
+function placeCloud(c, initialZ) { // (re)nasce lá no fundo, sorteando tudo
+  const L = c.userData.layer;
+  c.position.z = initialZ === undefined ? cloudRand(L.spawnZ) : initialZ;
+  c.userData.side = Math.random() < 0.5 ? -1 : 1;
+  c.userData.baseX = L.sideOnly
+    ? c.userData.side * cloudRand(L.x)
+    : (Math.random() * 2 - 1) * L.x;
+  c.userData.baseY = cloudRand(L.y);
+  const w = cloudRand(L.w);
+  c.scale.set(w, w * (0.38 + Math.random() * 0.12), 1);
+  c.userData.parallax = cloudRand(L.parallax);
+  c.userData.baseOpacity = cloudRand(L.opacity);
+  c.userData.drift = (0.18 + Math.random() * 0.42) * (Math.random() < 0.5 ? -1 : 1);
+  c.rotation.z = (Math.random() - 0.5) * 0.06;
+}
+function updateClouds(dt, move) {
+  for (const m of mountains) // montanha é horizonte: só acompanha a curva
+    m.position.x = m.userData.baseX + curveOffset(m.position.z) * 0.55;
+  for (const c of clouds) {
+    const u = c.userData, L = u.layer;
+    u.baseX += u.drift * dt; // ventinho de lado, mesmo parado no menu
+    if (u.baseX > 74) u.baseX = -74; else if (u.baseX < -74) u.baseX = 74;
+    c.position.z += move * u.parallax; // contra o jogador, no ritmo da camada
+    if (c.position.z > L.endZ) placeCloud(c); // passou: recicla lá no fundo
+    // chegando perto, sobe e abre pros lados: passa por cima, não na cara
+    const passRaw = Math.max(0, Math.min(1, (c.position.z + 35) / 40));
+    const passK = passRaw * passRaw * (3 - 2 * passRaw);
+    c.position.x = u.baseX + curveOffset(c.position.z) * (0.45 + u.parallax * 0.45) +
+      u.side * passK * (2 + u.parallax * 5);
+    c.position.y = u.baseY + passK * (1.5 + u.parallax * 4.5);
+    const fadeIn = Math.max(0, Math.min(1,
+      (c.position.z - L.fadeIn[0]) / (L.fadeIn[1] - L.fadeIn[0])));
+    const fadeOut = Math.max(0, Math.min(1,
+      (L.endZ - c.position.z) / (L.endZ - L.fadeOutZ)));
+    c.material.opacity = u.baseOpacity * Math.min(fadeIn, fadeOut);
+    c.visible = c.material.opacity > 0.01;
+  }
+}
 const clock = { last: performance.now() };
 let spawnTimer = 0, seedTimer = 0, sceneryTimer = 0;
 
@@ -425,20 +485,29 @@ function initThree() {
   roadMesh.userData.basePos = roadGeo.attributes.position.array.slice();
   scene.add(roadMesh);
 
-  // montanhas ao fundo + nuvens fofinhas no céu
+  // montanhas ao fundo (horizonte) + nuvens em parallax vindo contra
   for (let i = 0; i < 7; i++) {
     const m = cone(16 + Math.random() * 12, 13 + Math.random() * 9, 0x4e7d5a, -52 + i * 17, 5, -118);
     m.userData.baseX = m.position.x;
-    scene.add(m); clouds.push(m);
+    scene.add(m); mountains.push(m);
   }
-  const cloudMat = new THREE.MeshBasicMaterial({ map: TEX.cloud, transparent: true, depthWrite: false, fog: false });
-  for (let i = 0; i < 13; i++) {
-    const c = new THREE.Mesh(new THREE.PlaneGeometry(17 + Math.random() * 15, 7 + Math.random() * 5), cloudMat);
-    c.position.set(-55 + Math.random() * 110, 17 + Math.random() * 15, -78 - Math.random() * 42);
-    c.userData.baseX = c.position.x;
-    c.userData.drift = 0.25 + Math.random() * 0.5;
-    scene.add(c); clouds.push(c);
-  }
+  const cloudGeo = new THREE.PlaneGeometry(1, 1); // tamanho vem do scale
+  CLOUD_LAYERS.forEach((layer, li) => {
+    for (let i = 0; i < layer.count; i++) {
+      // material próprio por nuvem pro fade de entrada/saída (textura é a mesma)
+      const c = new THREE.Mesh(cloudGeo, new THREE.MeshBasicMaterial({
+        map: TEX.cloud, transparent: true, depthWrite: false, fog: false
+      }));
+      c.userData.layer = layer;
+      c.renderOrder = li + 1; // camada perto desenha por cima da longe
+      // já nasce espalhada pela pista, pra ter nuvem passando desde o começo
+      const startZ = layer.startZ[0] +
+        ((i + 0.15 + Math.random() * 0.7) / layer.count) * (layer.startZ[1] - layer.startZ[0]);
+      placeCloud(c, startZ);
+      scene.add(c); clouds.push(c);
+    }
+  });
+  updateClouds(0, 0); // posiciona/opacidade certa já no primeiro quadro
   buildRunner(); buildCompanions(); buildJaguar();
   for (let i = 0; i < 26; i++) spawnScenery(-8 - i * 4.2);
   resize();
@@ -1267,8 +1336,8 @@ function shootArrow() {
 
 // ------------------------------------------------------------- zonas
 const ZONES = {
-  estrada: { sky:new THREE.Color(0x8fd3f4), fog:[30, 100], ground:new THREE.Color(0xffffff), sun:1.35, hemi:0.95, label:'🌤️ Estrada da aldeia' },
-  mata:    { sky:new THREE.Color(0x2e5d43), fog:[14, 62], ground:new THREE.Color(0xa9c79b), sun:0.6, hemi:0.62, label:'🌳 Mata fechada!' }
+  estrada: { sky:new THREE.Color(0x8fd3f4), fog:[30, 100], ground:new THREE.Color(0xffffff), cloud:new THREE.Color(0xffffff), sun:1.35, hemi:0.95, label:'🌤️ Estrada da aldeia' },
+  mata:    { sky:new THREE.Color(0x2e5d43), fog:[14, 62], ground:new THREE.Color(0xa9c79b), cloud:new THREE.Color(0x8fae9c), sun:0.6, hemi:0.62, label:'🌳 Mata fechada!' }
 };
 function setZone(zone) {
   if (state.zone === zone) return;
@@ -1282,6 +1351,7 @@ function blendZone(dt) {
   scene.fog.near += (z.fog[0] - scene.fog.near) * k;
   scene.fog.far += (z.fog[1] - scene.fog.far) * k;
   groundMat.color.lerp(z.ground, k);
+  for (const c of clouds) c.material.color.lerp(z.cloud, k); // nuvem escurece na mata
   sun.intensity += (z.sun - sun.intensity) * k;
   hemi.intensity += (z.hemi - hemi.intensity) * k;
   roadMat.color.lerp(new THREE.Color(state.zone === 'mata' ? 0x9a7a55 : 0xffffff), k);
@@ -1399,13 +1469,7 @@ function tick(now) {
   updateCurve(dt);
   const move = state.running && state.corgiReturn <= 0 ? state.speed * dt : 0;
   if (groundMesh) { bendGround(groundMesh); bendGround(roadMesh); }
-  for (const c of clouds) {
-    if (c.userData.drift) {
-      c.userData.baseX += c.userData.drift * dt;
-      if (c.userData.baseX > 70) c.userData.baseX = -70;
-    }
-    c.position.x = c.userData.baseX + curveOffset(c.position.z) * 0.55;
-  }
+  updateClouds(dt, move); // nuvens vêm contra, em parallax com o cenário
   // personagem: pernas e braços animados de verdade (recortes da arte)
   const laneSpeed = (state.slippery > 0 ? 7 : 11) + Math.max(0, state.speed - 16) * 0.14;
   state.laneX += (LANES[state.lane + 1] - state.laneX) * Math.min(1, dt * laneSpeed);
