@@ -1005,11 +1005,12 @@ function rescueExpired() {
 function showBanner(item, queued) {
   const g = GIFTS[item.key] || GIFTS.other;
   els.banner.innerHTML =
-    '<div class="banner-avatar">' + avatarHTML(item, 80) +
+    '<div class="banner-avatar">' + avatarHTML(item, 64) +
     (g.img ? '<img class="banner-gift" src="' + g.img + '" alt="">'
            : '<span class="banner-gift-emoji">' + (g.emoji || '🎁') + '</span>') + '</div>' +
-    '<h2>' + escapeHTML(item.from) + ' mandou ' + escapeHTML(g.name) + '!</h2>' +
-    '<p>' + (queued ? '⏳ guardado na fila — ' : '') + escapeHTML(g.desc) + '</p>';
+    '<div class="banner-text"><h2>' + escapeHTML(item.from) + '</h2>' +
+    '<div class="banner-gift-name">mandou ' + escapeHTML(g.name) + '!</div>' +
+    '<p>' + (queued ? '⏳ guardado na fila — ' : '') + escapeHTML(g.desc) + '</p></div>';
   els.banner.classList.remove('hidden');
   clearTimeout(showBanner._t);
   showBanner._t = setTimeout(() => els.banner.classList.add('hidden'), 3400);
