@@ -32,7 +32,7 @@ assert(serverSrc.includes("setStatus('online', 'AO VIVO')"), 'status só AO VIVO
 assert(game.includes('function curveOffset') && game.includes('function updateCurve'), 'curvas na pista');
 assert(game.includes('curveLean'), 'personagem inclina na curva');
 assert(game.includes('bendGround'), 'chão/estrada dobram na curva');
-assert(game.includes('placeOnTrack'), 'obstáculos/sementes/cenário acompanham a curva');
+assert(game.includes('placeOnTrack'), 'obstáculos/mangas/cenário acompanham a curva');
 ['TEX.grass','TEX.road','TEX.bark','TEX.rings','TEX.stone','TEX.leaf','TEX.thatch','TEX.ocaWall','TEX.cloud']
  .forEach((t) => assert(game.includes(t), 'textura ' + t));
 assert(game.includes('shadowMap.enabled'), 'sombras ligadas');
@@ -68,13 +68,13 @@ assert(game.includes("love_you:     { name:'Amo você', coins:1, help:false, dur
   game.includes('state.slippery = 5'),
   'Amo você dura 5s (slot e pista escorregadia)');
 assert(game.includes("heart_me:     { name:'Heart Me', coins:1, help:true, dur:5") &&
-  game.includes("desc:'lontra traz vida extra e ímã por 5s · salva no resgate'") &&
+  game.includes("desc:'lontra traz vida extra e ímã de mangas por 5s · salva no resgate'") &&
   game.includes('state.magnet = 5'),
   'Heart Me dura 5s (slot e ímã da lontra)');
 assert(game.includes('state.rescue = 10'), 'janela de resgate continua 10s');
 // correções: obstáculo nas 3 faixas, sem aviso da onça no início, grama rolando
 assert(game.includes('LANES[lane + 1]') && !game.includes('LANES[lane]'),
-  'spawn usa LANES[lane + 1] (faixa direita recebe obstáculo/semente)');
+  'spawn usa LANES[lane + 1] (faixa direita recebe obstáculo/manga)');
 assert(!game.includes("toast('🐆 A onça tá atrás"), 'sem frase da onça no começo da corrida');
 assert(game.includes('TEX.grass.offset.y += move * 30 / 180'), 'grama rola junto com o cenário');
 assert(game.includes('TEX.road.offset.y += move * 22 / 180'), 'estrada rola na velocidade do mundo');
@@ -117,7 +117,7 @@ assert(game.includes("desc:'nave do corgi te leva de volta pro início'"),
 assert(game.includes('function startCorgiReturn') && game.includes('function resetRunToStart') &&
   game.includes('function finishCorgiReturn'), 'sequência de retorno do corgi');
 assert(game.includes('state.distance = 0; state.time = 0; state.seeds = 0; state.lives = 3;'),
-  'corgi zera distância, tempo, sementes e vidas');
+  'corgi zera distância, tempo, mangas e vidas');
 assert(game.includes('jaguarAppear(4.2, false); // largada de novo'),
   'onça volta a perseguir atrás na largada');
 assert(!game.includes('abduz') && !game.includes('abduziu'),
@@ -149,6 +149,28 @@ assert(game.includes('c.material.opacity = u.baseOpacity * Math.min(fadeIn, fade
   'nuvem entra e sai com fade, sem aparecer do nada');
 assert(game.includes('mountains.push(m)') && game.includes('updateClouds(dt, move)'),
   'montanha é horizonte separado e nuvem atualiza no loop');
+
+// coletável é manga: corpo oval amarelo-alaranjado, cabinho e folhinha
+assert(game.includes('TEX.mango') && game.includes('function makeMango'),
+  'manga coletável com textura própria');
+assert(game.includes("g.addColorStop(0.28, '#ffd23f')") &&
+  game.includes("g.addColorStop(0.9, '#d94f30')"),
+  'casca da manga é amarelo-alaranjada com bochecha avermelhada');
+assert(game.includes('folhinha verde inclinada no topo') &&
+  game.includes('cabinho') && game.includes('nervura da folha'),
+  'manga tem cabinho e folhinha');
+assert(game.includes('manga flutuando: sobe e desce de leve'),
+  'manga flutua balançando na pista');
+assert(html.includes('>MANGAS</span>') && html.includes('🥭 0') &&
+  game.includes("els.seeds.textContent = '🥭 ' + state.seeds") &&
+  game.includes('<span>MANGAS</span>'),
+  'HUD e tela de fim contam mangas');
+assert(game.includes("desc:'+20 mangas'") && game.includes("toast('🥭 +20 mangas!')") &&
+  game.includes('Lontra trouxe 30 mangas!') &&
+  game.includes('só as mangas brilham'),
+  'presentes e avisos falam mangas');
+assert(!game.includes('sementes') && !html.includes('SEMENTES') && !html.includes('🌰'),
+  'texto de sementes saiu da tela do jogador');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
