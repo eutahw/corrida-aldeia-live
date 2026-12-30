@@ -38,6 +38,14 @@ assert(game.includes('shadowMap.enabled'), 'sombras ligadas');
 assert(game.includes('1 - Math.exp(-state.distance / 2900)'), 'velocidade sobe com a distância');
 assert(game.includes('Math.min(42,'), 'teto de velocidade');
 assert(game.includes('targetFov'), 'FOV abre com a velocidade');
+// onça perseguidora
+assert(game.includes('function buildJaguar') && game.includes('TEX.jaguar'), 'onça com textura de rosetas');
+assert(game.includes('jaguarAppear(4.2, false)'), 'onça aparece no começo da corrida');
+assert(game.includes('jaguarAppear(3.8, true)'), 'tropeço traz a onça de volta colada');
+assert(game.includes('state.jaguarThreat && state.jaguar > 0'), 'tropeçar de novo com ela colada = pega');
+assert(game.includes('function catchByJaguar') && game.includes('A onça te pegou'), 'bote final da onça');
+assert(game.includes('sfx.jaguarRoar'), 'rugido da onça');
+assert(html.includes('A onça tá atrás de você'), 'tela inicial conta da onça');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
