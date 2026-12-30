@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const els = {};
 ['game','distance','timer','seeds','lives','record','status','status-text','chaos-fill','chaos-pct',
  'effects-list','queue-list','effects-count','banner','toast','start-screen','end-screen','end-title',
- 'end-stats','hero-villain','test-panel','test-help','test-harm','account','birds','dark',
+ 'end-stats','hero-villain','test-panel','test-help','test-harm','account','dark',
  'shield-badge','shield-time','bow-badge','bow-time','gift-ticker-track','rules','sound-toggle',
  'rescue','rescue-count'
 ].forEach((id) => { els[id] = $(id); });
@@ -23,7 +23,7 @@ const GIFTS = {
   heart_me:     { name:'Heart Me', coins:1, help:true, dur:5, emoji:'💗', desc:'lontra traz vida extra e ímã de mangas por 5s · salva no resgate', weight:50 },
   rose:         { name:'Rosa', coins:1, help:false, dur:5, img:'img/rose.png', desc:'macaco joga cascas de banana na pista', weight:15 },
   love_you:     { name:'Amo você', coins:1, help:false, dur:5, emoji:'💕', desc:'pista escorregadia por 5s', weight:10 },
-  heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:6, emoji:'🫶', desc:'pássaros tampam a visão', weight:25 },
+  heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:8, emoji:'🫶', desc:'câmera em primeira pessoa por 8s', weight:25 },
   mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:8, img:'img/mini_dino.png', desc:'dino persegue e faz tropeçar', weight:30 },
   donut:        { name:'Donut', coins:30, help:false, dur:10, img:'img/donut.png', desc:'lama escorregadia na pista', weight:30 },
   mustache:     { name:'Chapéu e Bigode', coins:99, help:false, dur:12, img:'img/mustache.png', desc:'furacão empurra de faixa', weight:50 },
@@ -54,7 +54,9 @@ const state = {
   rescue:0,
   // compartilhar a live: arara azul puxa o corredor pra voar por 7s
   // pegando mangas no céu; compartilhou voando, espera na fila
-  macaw:0, macawQueue:[], macawPerson:null
+  macaw:0, macawQueue:[], macawPerson:null,
+  // mãos fazendo coração: câmera em primeira pessoa por 8s
+  firstPerson:0
 };
 const MACAW_DUR = 7; // segundos de voo da arara do compartilhar
 const LANES = [-2.2, 0, 2.2];
@@ -128,6 +130,9 @@ const sfx = {
   macaw:() => { // gritinho de arara: áspero, subindo e descendo
     tone(1450, 0.22, 'sawtooth', 0.07, 2100); tone(1900, 0.28, 'sawtooth', 0.06, 1100, 0.16);
     noise(0.3, 0.045, 3200);
+  },
+  firstPerson:() => { // mergulho da câmera pros olhos do corredor
+    noise(0.55, 0.07, 1600); tone(520, 0.5, 'sine', 0.07, 980);
   }
 };
 
@@ -136,6 +141,8 @@ let renderer, scene, camera, runner, runnerPose, capyMesh, dinoMesh, shipMesh, s
 let monkeyMesh = null; const monkeyParts = {}; let monkeyAnim = null;
 let macawMesh = null; const macawParts = { wings: [], tail: [] };
 let flyK = 0, runnerLiftY = 0; // voo da arara: pose + altura do corredor
+let fpOverlay = null; const fpParts = { arms: [], feathers: [], mats: [] };
+let firstPersonK = 0; // 0 = câmera atrás dele, 1 = primeira pessoa (transição suave)
 const runnerParts = {}; const capyParts = { legs: [] };
 let runPhase = 0, capyPhase = 0, runAmp = 0, airK = 0, slideK = 0, mountK = 0, lastCapyToast = -9;
 let jaguarMesh = null; const jaguarParts = { legs: [] };
@@ -675,6 +682,7 @@ function initThree() {
   camera = new THREE.PerspectiveCamera(62, 1, 0.1, 160);
   camera.position.set(0, 5.4, 8.6);
   camera.lookAt(0, 1.4, -8);
+  scene.add(camera); // pra pendurar braços/cocar da primeira pessoa nela
   hemi = new THREE.HemisphereLight(0xd8f2ff, 0x4a7c3a, 0.95); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff0c4, 1.35);
   sun.position.set(11, 19, 7);
@@ -725,7 +733,7 @@ function initThree() {
     }
   });
   updateClouds(0, 0); // posiciona/opacidade certa já no primeiro quadro
-  buildRunner(); buildCompanions(); buildJaguar();
+  buildRunner(); buildCompanions(); buildJaguar(); buildFirstPersonOverlay();
   for (let i = 0; i < 26; i++) spawnScenery(-8 - i * 4.2);
   resize();
 }
@@ -797,6 +805,109 @@ function buildRunner() {
   runner.add(shadow);
   scene.add(runner);
 }
+
+// Primeira pessoa (mãos fazendo coração): braços balançando nas bordas
+// de baixo da tela e pontas das penas do cocar azul nas bordas de cima,
+// pendurados na câmera. Só aparecem na transição, sem tampar o centro.
+function buildFirstPersonOverlay() {
+  fpOverlay = new THREE.Group();
+  fpOverlay.position.set(0, 0, -0.62);
+  fpOverlay.visible = false;
+  const fpMat = (color) => {
+    const m = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0, depthTest: false, depthWrite: false
+    });
+    fpParts.mats.push(m); return m;
+  };
+  const skin = fpMat(0x9a5a33), skinDark = fpMat(0x7c4525);
+  const seedRed = fpMat(0xd62828), seedBlack = fpMat(0x241611);
+  const featherMats = [fpMat(0x123f8f), fpMat(0x1769c9), fpMat(0x35a7e8)];
+  [-1, 1].forEach((side) => {
+    // braço vindo do canto de baixo, mão balançando no ritmo da passada
+    const arm = new THREE.Group();
+    arm.userData.side = side;
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.062, 0.46, 10), skin);
+    forearm.position.set(-side * 0.07, 0.1, 0);
+    forearm.rotation.z = side * 0.62; // diagonal, do canto pra dentro
+    arm.add(forearm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 9), skinDark);
+    hand.position.set(-side * 0.2, 0.28, -0.015);
+    hand.scale.set(0.88, 1.12, 0.62);
+    arm.add(hand);
+    // dedinhos enrolados de quem corre de punho fechado
+    for (let i = 0; i < 3; i++) {
+      const finger = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), skin);
+      finger.position.set(-side * (0.23 - i * 0.035), 0.345 - Math.abs(i - 1) * 0.012, -0.045);
+      arm.add(finger);
+    }
+    // pulseira de sementes vermelhas e pretas no pulso
+    for (let i = 0; i < 7; i++) {
+      const seed = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6),
+        i % 2 ? seedBlack : seedRed);
+      const a = (i / 7) * Math.PI * 2;
+      seed.position.set(-side * 0.145 + Math.cos(a) * 0.052,
+        0.205 + Math.sin(a) * 0.052, -0.01 + Math.sin(a) * 0.018);
+      arm.add(seed);
+    }
+    fpOverlay.add(arm); fpParts.arms.push(arm);
+    // pontas das penas do cocar azul descendo dos cantos de cima
+    const fan = new THREE.Group(); fan.userData.side = side;
+    for (let i = 0; i < 4; i++) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * i * 0.045, 0.055 - i * 0.018, 0.01 * i);
+      const feather = new THREE.Mesh(
+        new THREE.ConeGeometry(0.038 - i * 0.004, 0.34 - i * 0.035, 8),
+        featherMats[i % featherMats.length]);
+      feather.scale.z = 0.34;
+      feather.position.y = -0.13;
+      feather.rotation.x = Math.PI; // ponta pra baixo, entrando na tela
+      pivot.add(feather);
+      pivot.rotation.z = side * (0.52 - i * 0.24); // leque abrindo pro canto
+      pivot.userData.baseRotZ = pivot.rotation.z;
+      pivot.userData.phase = i * 0.7 + (side > 0 ? 1.4 : 0);
+      fan.add(pivot); fpParts.feathers.push(pivot);
+    }
+    fpOverlay.add(fan);
+    if (side < 0) fpParts.fanL = fan; else fpParts.fanR = fan;
+  });
+  fpOverlay.traverse((o) => { if (o.isMesh) o.renderOrder = 30; });
+  camera.add(fpOverlay);
+}
+// Posiciona/anima braços e cocar conforme a tela (retrato x paisagem)
+// e a passada; opacidade acompanha a transição da câmera.
+function updateFirstPersonOverlay(t) {
+  if (!fpOverlay) return;
+  const aspect = camera.aspect || 1;
+  const edgeX = Math.min(0.62, 0.34 * aspect + 0.02); // canto sem sair da tela
+  const scale = aspect < 0.8 ? 0.62 : aspect < 1.2 ? 0.85 : 1; // retrato: braço menor, mão não vai pro meio
+  fpOverlay.visible = firstPersonK > 0.02;
+  if (!fpOverlay.visible) return;
+  fpParts.mats.forEach((m) => { m.opacity = Math.min(1, firstPersonK * 1.25); });
+  fpParts.arms.forEach((arm) => {
+    const side = arm.userData.side;
+    const swing = Math.sin(runPhase + (side < 0 ? Math.PI : 0)) * runAmp;
+    arm.scale.setScalar(scale);
+    arm.position.set(
+      side * edgeX * (1 - mountK * 0.28), // montado: mãos mais juntas, segurando
+      -0.37 + swing * 0.045 + airK * 0.13 - slideK * 0.07 - mountK * 0.03,
+      0);
+    arm.rotation.z = side * (0.08 + swing * 0.16) - slideK * side * 0.22;
+    arm.rotation.x = -airK * 0.25 + slideK * 0.3;
+  });
+  [fpParts.fanL, fpParts.fanR].forEach((fan) => {
+    if (!fan) return;
+    const side = fan.userData.side;
+    fan.scale.setScalar(scale);
+    fan.position.set(side * edgeX * 0.96,
+      0.39 + Math.abs(Math.sin(runPhase)) * 0.018 * runAmp - slideK * 0.05, 0);
+    fan.rotation.z = side * Math.sin(t * 2.3) * 0.025;
+  });
+  fpParts.feathers.forEach((pivot) => {
+    pivot.rotation.z = pivot.userData.baseRotZ +
+      Math.sin(t * 5.2 + pivot.userData.phase) * 0.035 * (0.4 + runAmp);
+  });
+}
+
 function buildCompanions() {
   // capivara de montaria (presente Capivara: ele monta nela por 10s)
   capyMesh = new THREE.Group();
@@ -1642,6 +1753,7 @@ function startRun() {
   state.corgiReturn = 0; state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = false;
   cancelMonkeyThrow();
+  state.firstPerson = 0; firstPersonK = 0; // começa sempre atrás dele
   cancelMacawFlight(); // voo anterior não continua; a fila espera a nova corrida
   state.rescue = 0; els.rescue.classList.add('hidden');
   runPhase = 0; mountK = 0; airK = 0; slideK = 0;
@@ -1662,6 +1774,7 @@ function startRun() {
 // volta a perseguir atrás. Fila/efeitos da live e herói x vilão continuam.
 function startCorgiReturn() {
   cancelMonkeyThrow();
+  state.firstPerson = 0; // a nave pega ele: câmera volta pra trás dele
   cancelMacawFlight(); // a nave pega ele: a arara solta e vai embora
   state.corgiReturn = GIFTS.piranhas.dur;
   state.corgiResetDone = false;
@@ -1708,6 +1821,7 @@ function finishCorgiReturn() {
 }
 function endRun(caughtByJaguar) {
   cancelMonkeyThrow();
+  state.firstPerson = 0; // sai da primeira pessoa com transição suave
   cancelMacawFlight();
   state.running = false; state.over = true;
   state.corgiReturn = 0; state.corgiResetDone = false;
@@ -1954,7 +2068,9 @@ function applyGiftEffect(key) {
       startMonkeyThrow(); // macaco aparece e joga as cascas, uma por uma
       toast('🐵 O macaco apareceu e tá jogando cascas de banana!'); break;
     case 'love_you': state.slippery = 5; toast('💕 Pista escorregadia por 5s!'); break;
-    case 'heart_hands': spawnBirds(); break;
+    case 'heart_hands':
+      state.firstPerson = 8; sfx.firstPerson();
+      toast('🫶 Câmera em primeira pessoa por 8s!', 2600); break;
     case 'mini_dino': state.dino = 8; dinoMesh.visible = true; sfx.roar(); toast('🦖 O dino tá atrás de você!'); break;
     case 'donut':
       for (let i = 0; i < 4; i++) spawnObstacle('mud', Math.floor(Math.random() * 3) - 1, -50 - i * 13);
@@ -1969,17 +2085,6 @@ function applyGiftEffect(key) {
     case 'galaxy': state.dark = 12; toast('🌌 Noite escura... só as mangas brilham'); break;
   }
   updateHUD();
-}
-function spawnBirds() {
-  for (let i = 0; i < 7; i++) {
-    const b = document.createElement('div');
-    b.className = 'bird'; b.textContent = '🦜';
-    b.style.top = (8 + Math.random() * 45) + '%';
-    b.style.animationDelay = (i * 0.35) + 's';
-    els.birds.appendChild(b);
-    setTimeout(() => b.remove(), 4200);
-  }
-  toast('🦜 Os pássaros tão tampando a visão!');
 }
 const INVASIONS = ['🦎 Invasão de jacarés!', '🐆 Invasão de onças pintadas!', '🐍 Invasão de jiboias!'];
 function startInvasion() {
@@ -2076,6 +2181,16 @@ function tick(now) {
   // terremoto do coqueiro: intensidade da tremedeira (suaviza no finalzinho)
   const quakeK = state.quake > 0 && state.running && state.rescue <= 0
     ? Math.min(1, state.quake / 1.6) : 0;
+  // primeira pessoa: entra/sai com transição suave (~0,65s), sem corte
+  // seco. Resgate, bote, nave do corgi e voo da arara puxam a câmera de
+  // volta pra trás dele enquanto duram; o relógio do efeito segue as
+  // regras de sempre (congela no resgate, igual aos outros timers).
+  const firstPersonTarget = state.firstPerson > 0 && state.running &&
+    state.rescue <= 0 && !state.caught && state.corgiReturn <= 0 &&
+    state.macaw <= 0 ? 1 : 0;
+  firstPersonK += Math.max(-dt / 0.65,
+    Math.min(dt / 0.65, firstPersonTarget - firstPersonK));
+  firstPersonK = Math.max(0, Math.min(1, firstPersonK));
 
   if (state.running) {
     if (state.rescue <= 0) state.time += dt; // relógio para na janela de resgate
@@ -2115,7 +2230,7 @@ function tick(now) {
     }
     // timers de efeito (congelam na janela de resgate)
     if (state.rescue <= 0)
-      ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','bow','invuln','stumble','boost']
+      ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','bow','invuln','stumble','boost','firstPerson']
         .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
     if (state.macaw > 0 && state.rescue <= 0 && !state.caught) {
       state.macaw -= dt;
@@ -2279,8 +2394,13 @@ function tick(now) {
     Math.sin(t * 39) * 0.07 * quakeK; // desequilibra na tremedeira
   runnerPose.rotation.x = -0.09 * runAmp - airK * 0.06 + slideK * 0.78 + mountK * 0.04 +
     flyK * (0.1 + Math.sin(t * 3.4) * 0.05); // balança pendurado no voo
-  runner.visible = !(state.invuln > 0 && state.corgiReturn <= 0 && !state.caught &&
+  runner.visible = firstPersonK < 0.98 && !(state.invuln > 0 && state.corgiReturn <= 0 && !state.caught &&
     state.rescue <= 0 && state.macaw <= 0 && Math.floor(t * 9) % 2 === 0);
+  // o corpo some conforme a câmera entra nos olhos dele (braços/cocar
+  // do overlay assumem nas bordas); a sombra no chão continua
+  Object.values(runnerParts).forEach((part) => {
+    if (part.material) part.material.opacity = 1 - firstPersonK;
+  });
   const shadow = runner.getObjectByName('shadow');
   if (shadow) {
     shadow.position.y = 0.03 - runner.position.y;
@@ -2427,14 +2547,49 @@ function tick(now) {
   const shake = (state.hurricane > 0 ? 0.09 : 0) + (state.stumble > 0 ? 0.07 : 0);
   const quakeX = (Math.sin(t * 43) + Math.sin(t * 61 + 1.7) * 0.7) * 0.16 * quakeK;
   const quakeY = (Math.sin(t * 53 + 0.6) + Math.sin(t * 71) * 0.6) * 0.13 * quakeK;
-  camera.position.x = state.laneX * 0.42 + (Math.random() - 0.5) * shake + quakeX;
-  camY += (((window.innerWidth < window.innerHeight ? 6.1 : 5.2) + flyK * 1.15) - camY) * 0.2;
-  camera.position.y = camY + (Math.random() - 0.5) * shake + quakeY;
-  camera.lookAt(state.laneX * 0.55 + curveOffset(-26) * 0.35 + quakeX * 0.6,
-    1.35 + flyK * 1.5 + quakeY * 0.5, -8); // olhar sobe junto no voo da arara
-  camera.rotation.z += state.curve * 0.045 + Math.sin(t * 47) * 0.028 * quakeK; // inclina na curva + balança no terremoto
+  // câmera normal atrás dele x primeira pessoa nos olhos dele: mistura
+  // as duas posições/olhares com o firstPersonK (transição suave).
+  // Troca de faixa, pulo e deslize continuam iguais — só muda o olho:
+  // a pista vem de frente e o obstáculo chega bem mais emocionante.
+  const portrait = window.innerWidth < window.innerHeight;
+  camY += (((portrait ? 6.1 : 5.2) + flyK * 1.15) - camY) * 0.2;
+  const fpBlend = firstPersonK * firstPersonK * (3 - 2 * firstPersonK);
+  const headY = 2.02 + state.y + liftY + mountK * 0.68 - slideK * 0.72 +
+    Math.abs(Math.sin(runPhase)) * 0.07 * runAmp; // cabeça quicando na passada
+  const camPos = {
+    x: state.laneX * 0.42 + (Math.random() - 0.5) * shake + quakeX,
+    y: camY + (Math.random() - 0.5) * shake + quakeY,
+    z: portrait ? 9.6 : 8.4
+  };
+  const eyePos = {
+    x: returnX + (Math.random() - 0.5) * shake * 0.6 + quakeX * 0.8,
+    y: headY + (Math.random() - 0.5) * shake * 0.6 + quakeY * 0.8,
+    z: returnZ + 0.18
+  };
+  camera.position.set(
+    camPos.x + (eyePos.x - camPos.x) * fpBlend,
+    camPos.y + (eyePos.y - camPos.y) * fpBlend,
+    camPos.z + (eyePos.z - camPos.z) * fpBlend);
+  const camLook = {
+    x: state.laneX * 0.55 + curveOffset(-26) * 0.35 + quakeX * 0.6,
+    y: 1.35 + flyK * 1.5 + quakeY * 0.5, z: -8 // olhar sobe junto no voo da arara
+  };
+  const eyeLook = {
+    x: state.laneX + curveOffset(-20) * 0.85 + quakeX * 0.6,
+    y: headY - 0.34 - slideK * 0.08 + quakeY * 0.5, z: -20
+  };
+  camera.lookAt(
+    camLook.x + (eyeLook.x - camLook.x) * fpBlend,
+    camLook.y + (eyeLook.y - camLook.y) * fpBlend,
+    camLook.z + (eyeLook.z - camLook.z) * fpBlend);
+  camera.rotation.z += state.curve * 0.045 + Math.sin(t * 47) * 0.028 * quakeK + // inclina na curva + balança no terremoto
+    fpBlend * (-(LANES[state.lane + 1] - state.laneX) * 0.045 +
+      Math.sin(runPhase) * 0.016 * runAmp); // cabeça inclinando na troca de faixa
+  updateFirstPersonOverlay(t); // braços/cocar nas bordas da primeira pessoa
   // campo de visão abre com a velocidade: sensação de correr muito
-  const targetFov = 62 + Math.max(0, Math.min(11, (state.speed - 12.5) * 0.38));
+  // (em primeira pessoa abre um pouco mais, pra pista vir com tudo)
+  const targetFov = 62 + Math.max(0, Math.min(11, (state.speed - 12.5) * 0.38)) +
+    fpBlend * 7;
   if (Math.abs(camera.fov - targetFov) > 0.05) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 2.2);
     camera.updateProjectionMatrix();
