@@ -32,7 +32,7 @@ assert(serverSrc.includes("setStatus('online', 'AO VIVO')"), 'status só AO VIVO
 assert(game.includes('function curveOffset') && game.includes('function updateCurve'), 'curvas na pista');
 assert(game.includes('curveLean'), 'personagem inclina na curva');
 assert(game.includes('bendGround'), 'chão/estrada dobram na curva');
-assert(game.includes('placeOnTrack'), 'obstáculos/sementes/cenário acompanham a curva');
+assert(game.includes('placeOnTrack'), 'obstáculos/mangas/cenário acompanham a curva');
 ['TEX.grass','TEX.road','TEX.bark','TEX.rings','TEX.stone','TEX.leaf','TEX.thatch','TEX.ocaWall','TEX.cloud']
  .forEach((t) => assert(game.includes(t), 'textura ' + t));
 assert(game.includes('shadowMap.enabled'), 'sombras ligadas');
@@ -68,13 +68,13 @@ assert(game.includes("love_you:     { name:'Amo você', coins:1, help:false, dur
   game.includes('state.slippery = 5'),
   'Amo você dura 5s (slot e pista escorregadia)');
 assert(game.includes("heart_me:     { name:'Heart Me', coins:1, help:true, dur:5") &&
-  game.includes("desc:'lontra traz vida extra e ímã de sementes por 5s · salva no resgate'") &&
+  game.includes("desc:'lontra traz vida extra e ímã de mangas por 5s · salva no resgate'") &&
   game.includes('state.magnet = 5'),
   'Heart Me dura 5s (slot e ímã da lontra)');
 assert(game.includes('state.rescue = 10'), 'janela de resgate continua 10s');
 // correções: obstáculo nas 3 faixas, sem aviso da onça no início, grama rolando
 assert(game.includes('LANES[lane + 1]') && !game.includes('LANES[lane]'),
-  'spawn usa LANES[lane + 1] (faixa direita recebe obstáculo/semente)');
+  'spawn usa LANES[lane + 1] (faixa direita recebe obstáculo/manga)');
 assert(!game.includes("toast('🐆 A onça tá atrás"), 'sem frase da onça no começo da corrida');
 assert(game.includes('TEX.grass.offset.y += move * 30 / 180'), 'grama rola junto com o cenário');
 assert(game.includes('TEX.road.offset.y += move * 22 / 180'), 'estrada rola na velocidade do mundo');
@@ -117,7 +117,7 @@ assert(game.includes("desc:'nave do corgi te leva de volta pro início'"),
 assert(game.includes('function startCorgiReturn') && game.includes('function resetRunToStart') &&
   game.includes('function finishCorgiReturn'), 'sequência de retorno do corgi');
 assert(game.includes('state.distance = 0; state.time = 0; state.seeds = 0; state.lives = 3;'),
-  'corgi zera distância, tempo, sementes e vidas');
+  'corgi zera distância, tempo, mangas e vidas');
 assert(game.includes('jaguarAppear(4.2, false); // largada de novo'),
   'onça volta a perseguir atrás na largada');
 assert(!game.includes('abduz') && !game.includes('abduziu'),
@@ -150,29 +150,62 @@ assert(game.includes('c.material.opacity = u.baseOpacity * Math.min(fadeIn, fade
 assert(game.includes('mountains.push(m)') && game.includes('updateClouds(dt, move)'),
   'montanha é horizonte separado e nuvem atualiza no loop');
 
-// coletável é semente vermelha (pau-brasil/tento) com borda preta
-assert(game.includes('TEX.seed') && game.includes('function makeSeed'),
-  'semente coletável com textura própria');
-assert(game.includes("g.addColorStop(0.52, '#ff4d4d')") &&
-  game.includes("g.addColorStop(0.9, '#8f0f1a')"),
-  'casca da semente é vermelha viva');
-assert(game.includes('outlineMat') && game.includes('side: THREE.BackSide') &&
-  game.includes('outline.scale.set(1.16, 1.12, 1.16)') &&
-  game.includes('borda preta'),
-  'semente tem borda preta em volta pra destacar');
-assert(game.includes('semente vermelha flutuando: sobe e desce de leve'),
-  'semente flutua girando na pista');
-assert(html.includes('>SEMENTES</span>') && html.includes('🔴 0') &&
-  game.includes("els.seeds.textContent = '🔴 ' + state.seeds") &&
-  game.includes('<span>SEMENTES</span>'),
-  'HUD e tela de fim contam sementes');
-assert(game.includes("desc:'+20 sementes'") && game.includes("toast('🔴 +20 sementes!')") &&
-  game.includes('Lontra trouxe 30 sementes!') &&
-  game.includes('só as sementes brilham'),
-  'presentes e avisos falam sementes');
-assert(!game.includes('manga') && !html.includes('MANGAS') && !html.includes('🥭') &&
-  !game.includes('🥭'),
-  'texto de mangas saiu da tela do jogador');
+// coletável voltou a ser manga (ele viu e achou mais bonitinho), sem lojinha
+assert(game.includes('TEX.mango') && game.includes('function makeMango') &&
+  game.includes('function spawnMangoLine'),
+  'manga coletável com textura própria');
+assert(game.includes("g.addColorStop(0.52, '#ffcf56')") &&
+  game.includes("g.addColorStop(0.9, '#c1121f')"),
+  'casca da manga é amarelo-alaranjada com bochecha vermelha');
+assert(game.includes('cabinho marrom') && game.includes('folhinha verde inclinada') &&
+  game.includes('nervura da folha') && game.includes('leve curvatura de manga'),
+  'manga tem formato, cabinho e folhinha');
+assert(game.includes('manga flutuando: sobe e desce de leve') &&
+  game.includes('s.userData.leaf.rotation.z'),
+  'manga flutua girando e balança a folhinha');
+assert(html.includes('>MANGAS</span>') && html.includes('🥭 0') &&
+  game.includes("els.seeds.textContent = '🥭 ' + state.seeds") &&
+  game.includes('<span>MANGAS</span>'),
+  'HUD e tela de fim contam mangas');
+assert(game.includes("desc:'+20 mangas'") && game.includes("toast('🥭 +20 mangas!')") &&
+  game.includes('Lontra trouxe 30 mangas!') &&
+  game.includes('só as mangas brilham'),
+  'presentes e avisos falam mangas');
+assert(!game.includes('semente vermelha') && !html.includes('SEMENTES') &&
+  !game.includes('borda preta') && !game.includes('lojinha'),
+  'semente vermelha/borda preta/lojinha fora do jogo');
+
+// rosa: macaco aparece e joga as cascas (não caem do nada)
+assert(game.includes('macaco da rosa: aparece no cipó') &&
+  game.includes('function startMonkeyThrow') && game.includes('function updateMonkey'),
+  'macaco 3D aparece na animação da rosa');
+assert(game.includes('monkeyParts.throwArm') && game.includes('monkeyParts.heldPeel') &&
+  game.includes('armAngle = lerp(0.22, 2.35') &&
+  game.includes('armAngle = lerp(2.35, -1.15'),
+  'braço do macaco prepara com a casca na mão e arremessa');
+assert(game.includes('function throwBananaPeel') &&
+  game.includes('o.userData.flying') &&
+  game.includes('casca da rosa voando da mão do macaco') &&
+  game.includes('Math.sin(k * Math.PI) * 2.1'),
+  'casca voa em arco da mão do macaco até a pista');
+assert(game.includes('pousou na pista: agora sim derruba') &&
+  game.includes('o.userData.hit = false'),
+  'casca só vira obstáculo depois de pousar');
+assert(game.includes("case 'rose':\n      startMonkeyThrow();") &&
+  !game.includes("for (let i = 0; i < 5; i++) spawnObstacle('banana'"),
+  'rosa dispara o macaco em vez de spawnar cascas do nada');
+
+// listinha de presentes no canto: maior pra ler na live, velocidade normal
+assert(css.includes('#gift-ticker{position:absolute;right:8px;top:23%;height:242px;width:150px'),
+  'listinha de presentes maior, continuando no canto direito');
+assert(css.includes('#gift-ticker-track{animation:ticker 30s linear infinite}'),
+  'listinha sobe em velocidade normal/confortável, sem acelerar');
+assert(css.includes('font-size:14px') && css.includes('.ticker-item small{') &&
+  css.includes('font-size:12px;line-height:1.25'),
+  'nome e descrição dos presentes maiores na listinha');
+assert(game.includes("'<div class=\"ticker-item\">' + giftIcon(g, 36)") &&
+  css.includes('.ticker-item img{width:36px;height:36px'),
+  'ícones dos presentes maiores na listinha');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
