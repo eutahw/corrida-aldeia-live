@@ -1,0 +1,67 @@
+'use strict';
+/* Smoke test: sobe o servidor sem conectar no TikTok e confere
+ * página, /health, demo de presente e que conta/sala não vazam. */
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+const root = path.join(__dirname, '..');
+const game = fs.readFileSync(path.join(root, 'public/game.js'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
+const serverSrc = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+
+// estrutura do jogo
+assert(game.includes('img/personagem.png'), 'personagem substituível por imagem');
+assert(fs.existsSync(path.join(root, 'public/img/personagem.png')), 'personagem.png existe');
+assert(game.includes("zone === 'mata'") && game.includes('Mata fechada'), 'trecho de mata fechada');
+assert(game.includes('Estrada da aldeia'), 'trecho de estrada da aldeia');
+assert(game.includes('corrida-aldeia-recorde'), 'recorde salvo');
+assert(game.includes('state.lives = 3'), '3 vidas');
+['gg','candy_cane','perfume','capybara','heart_me','rose','love_you','heart_hands',
+ 'mini_dino','donut','mustache','super_gg','coconut_tree','piranhas','galaxy']
+ .forEach((k) => assert(game.includes(k + ':'), 'presente ' + k));
+assert(game.includes('state.active.length < 3'), 'máx 3 efeitos ativos');
+assert(game.includes('state.chaos + 3'), 'caos enche 3% por presente');
+assert(game.includes('avatarHTML'), 'fotinha em círculo');
+assert(html.includes('three.min.js'), 'Three.js via CDN');
+assert(!html.includes('eutahw') && !html.includes('cortes_ptx13'), 'handles fora da tela');
+assert(serverSrc.includes("setStatus('online', 'AO VIVO')"), 'status só AO VIVO');
+
+const PORT = 3457;
+const child = spawn('node', ['server.js'], {
+  cwd: root,
+  env: { ...process.env, PORT: String(PORT), DISABLE_TIKTOK_CONNECT: '1' },
+  stdio: ['ignore', 'pipe', 'pipe']
+});
+let out = '';
+child.stdout.on('data', (d) => { out += d; });
+child.stderr.on('data', (d) => { out += d; });
+
+async function main() {
+  const base = 'http://127.0.0.1:' + PORT;
+  let health = null;
+  for (let i = 0; i < 40 && !health; i++) {
+    try { const r = await fetch(base + '/health'); if (r.ok) health = await r.json(); } catch (e) {}
+    if (!health) await new Promise((r) => setTimeout(r, 250));
+  }
+  assert(health && health.ok, '/health responde');
+  assert(!JSON.stringify(health).includes('eutahw'), '/health não expõe a conta');
+
+  const page = await (await fetch(base + '/')).text();
+  assert(page.includes('Corrida na Aldeia'), 'página do jogo');
+  const js = await (await fetch(base + '/game.js')).text();
+  assert(js.includes('GIFTS'), 'game.js servido');
+  const img = await fetch(base + '/img/personagem.png');
+  assert(img.ok && (img.headers.get('content-type') || '').includes('png'), 'personagem.png servido');
+
+  const demo = await (await fetch(base + '/api/demo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gift: 'galaxy', from: 'Teste' })
+  })).json();
+  assert(demo.ok && demo.event.giftKey === 'galaxy', 'demo de presente');
+  assert(!out.includes('@eutahw'), 'log não expõe a conta');
+  console.log('smoke ok: servidor, página, imagem, demo e privacidade');
+}
+main().then(() => { child.kill(); process.exit(0); })
+  .catch((err) => { console.error(err); child.kill(); process.exit(1); });
