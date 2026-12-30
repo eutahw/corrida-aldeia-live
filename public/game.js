@@ -16,11 +16,11 @@ const els = {};
 // ------------------------------------------------------------- presentes
 // help=true ajuda, false atrapalha. dur = segundos ocupando 1 dos 3 slots.
 const GIFTS = {
-  gg:           { name:'GG', coins:1, help:true, dur:2, img:'img/gg.png', desc:'+20 sementes', weight:10 },
+  gg:           { name:'GG', coins:1, help:true, dur:2, img:'img/gg.png', desc:'+20 mangas', weight:10 },
   candy_cane:   { name:'Bengala Doce', coins:1, help:true, dur:7, emoji:'🍬', desc:'escudo contra tropeço por 7s', weight:10 },
   perfume:      { name:'Perfume', coins:20, help:true, dur:6, emoji:'🌸', desc:'fôlego: velocidade extra sem tropeçar', weight:20 },
   capybara:     { name:'Capivara', coins:30, help:true, dur:10, img:'img/capybara.png', desc:'monta na capivara por 10s: ela derruba tudo', weight:60 },
-  heart_me:     { name:'Heart Me', coins:1, help:true, dur:5, emoji:'💗', desc:'lontra traz vida extra e ímã de sementes por 5s · salva no resgate', weight:50 },
+  heart_me:     { name:'Heart Me', coins:1, help:true, dur:5, emoji:'💗', desc:'lontra traz vida extra e ímã de mangas por 5s · salva no resgate', weight:50 },
   rose:         { name:'Rosa', coins:1, help:false, dur:5, img:'img/rose.png', desc:'macaco joga cascas de banana na pista', weight:15 },
   love_you:     { name:'Amo você', coins:1, help:false, dur:5, emoji:'💕', desc:'pista escorregadia por 5s', weight:10 },
   heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:6, emoji:'🫶', desc:'pássaros tampam a visão', weight:25 },
@@ -31,7 +31,7 @@ const GIFTS = {
   coconut_tree: { name:'Coqueiro', coins:199, help:false, dur:15, img:'img/coconut_tree.png', desc:'terremoto: a tela treme por 15s', weight:70 },
   piranhas:     { name:'Corgi', coins:299, help:false, dur:5, img:'img/corgi.png', desc:'nave do corgi te leva de volta pro início', weight:90 },
   galaxy:       { name:'Galáxia', coins:1000, help:false, dur:12, img:'img/galaxy.png', desc:'noite escura na trilha', weight:100 },
-  other:        { name:'Presente', coins:1, help:true, dur:2, emoji:'🎁', desc:'+10 sementes', weight:5 }
+  other:        { name:'Presente', coins:1, help:true, dur:2, emoji:'🎁', desc:'+10 mangas', weight:5 }
 };
 const giftIcon = (g, size) => g.img
   ? '<img src="' + g.img + '" alt="" style="width:' + size + 'px;height:' + size + 'px;object-fit:contain">'
@@ -116,11 +116,16 @@ const sfx = {
   },
   ufo:() => tone(520, 1.4, 'sine', 0.13, 1180),
   fanfare:() => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.22, 'triangle', 0.14, null, i * 0.11)),
-  click:() => tone(700, 0.06, 'sine', 0.08)
+  click:() => tone(700, 0.06, 'sine', 0.08),
+  monkey:() => { // tagarelice do macaco da rosa
+    [880, 1170, 930, 1320].forEach((f, i) => tone(f, 0.09, 'square', 0.055, f * 0.72, i * 0.09));
+  },
+  throwBanana:() => noise(0.22, 0.07, 1800)
 };
 
 // ------------------------------------------------------------- three.js
 let renderer, scene, camera, runner, runnerPose, capyMesh, dinoMesh, shipMesh, shipSprite;
+let monkeyMesh = null; const monkeyParts = {}; let monkeyAnim = null;
 const runnerParts = {}; const capyParts = { legs: [] };
 let runPhase = 0, capyPhase = 0, runAmp = 0, airK = 0, slideK = 0, mountK = 0, lastCapyToast = -9;
 let jaguarMesh = null; const jaguarParts = { legs: [] };
@@ -303,23 +308,24 @@ function buildTextures() {
     stripes.forEach((c, i) => { cx.fillStyle = c; cx.fillRect(0, i * h / stripes.length, w, h / stripes.length + 1); });
     cx.strokeStyle = '#ffd166'; cx.lineWidth = 5; cx.strokeRect(3, 3, w - 6, h - 6);
   });
-  TEX.seed = canvasTex(192, 192, (cx, w, h) => { // semente vermelha (pau-brasil/tento)
-    // vermelho vivo ao redor (começo e fim da mesma cor pra emenda da
-    // esfera não aparecer), com brilho quente pra destacar na pista
+  TEX.mango = canvasTex(192, 192, (cx, w, h) => { // casca da manga
+    // amarelo vivo -> laranja -> bochecha avermelhada (começo e fim na
+    // mesma cor pra emenda da esfera não aparecer), brilho quente pra
+    // continuar visível inclusive na noite da Galáxia
     const g = cx.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, '#c1121f'); g.addColorStop(0.28, '#e5383b');
-    g.addColorStop(0.52, '#ff4d4d'); g.addColorStop(0.76, '#ba1826');
-    g.addColorStop(0.9, '#8f0f1a'); g.addColorStop(1, '#c1121f');
+    g.addColorStop(0, '#ffb703'); g.addColorStop(0.3, '#fb8500');
+    g.addColorStop(0.52, '#ffcf56'); g.addColorStop(0.74, '#e36414');
+    g.addColorStop(0.9, '#c1121f'); g.addColorStop(1, '#ffb703');
     cx.fillStyle = g; cx.fillRect(0, 0, w, h);
     const gv = cx.createLinearGradient(0, 0, 0, h); // topo mais claro
-    gv.addColorStop(0, 'rgba(255,205,190,.5)');
-    gv.addColorStop(0.45, 'rgba(255,205,190,0)');
-    gv.addColorStop(1, 'rgba(60,0,8,.35)');
+    gv.addColorStop(0, 'rgba(255,244,190,.55)');
+    gv.addColorStop(0.45, 'rgba(255,244,190,0)');
+    gv.addColorStop(1, 'rgba(120,45,0,.3)');
     cx.fillStyle = gv; cx.fillRect(0, 0, w, h);
-    speckle(cx, w, h, ['rgba(255,180,160,.7)', 'rgba(90,5,12,.5)',
-      'rgba(255,120,110,.65)'], 220, 0.8, 2.4); // pintinhas da casca
+    speckle(cx, w, h, ['rgba(255,238,170,.75)', 'rgba(150,60,0,.42)',
+      'rgba(255,120,60,.55)'], 220, 0.8, 2.4); // pintinhas da casca
   });
-  TEX.seed.wrapT = THREE.ClampToEdgeWrapping;
+  TEX.mango.wrapT = THREE.ClampToEdgeWrapping;
   TEX.cloud = canvasTex(256, 128, (cx, w, h) => {
     cx.clearRect(0, 0, w, h);
     for (let i = 0; i < 26; i++) {
@@ -635,6 +641,86 @@ function buildCompanions() {
   capyShadow.rotation.x = -Math.PI / 2; capyShadow.position.y = 0.03; capyShadow.scale.set(1, 1.8, 1);
   capyShadow.name = 'capy-shadow'; capyMesh.add(capyShadow);
   capyMesh.visible = false; scene.add(capyMesh);
+
+  // macaco da rosa: aparece no cipó do lado da pista e joga as cascas
+  monkeyMesh = new THREE.Group();
+  const branch = cyl(0.13, 0.18, 3.6, 0xffffff, 1.35, 0, -0.18);
+  branch.material = texMat(TEX.bark); branch.rotation.z = Math.PI / 2 - 0.08;
+  monkeyMesh.add(branch);
+  const vine = cyl(0.045, 0.06, 6.4, 0x3e7d3a, 0.62, 3.25, -0.22);
+  vine.rotation.z = 0.07; monkeyMesh.add(vine);
+  [[2.35, 0.28, -0.2, 0.62], [2.85, 0.05, -0.3, 0.78], [0.78, 3.7, -0.2, 0.42],
+   [0.42, 4.65, -0.24, 0.5]].forEach((p) => {
+    const leafBall = ball(p[3], 0xffffff, p[0], p[1], p[2]);
+    leafBall.material = texMat(TEX.leaf); leafBall.scale.y = 0.72;
+    monkeyMesh.add(leafBall);
+  });
+  const monkeyBody = new THREE.Group();
+  monkeyBody.position.y = 0.12; monkeyParts.body = monkeyBody; monkeyMesh.add(monkeyBody);
+  const monkeyFur = mat(0x7a4a28), monkeyDark = mat(0x5d371d), monkeyTan = mat(0xe8bd8a);
+  const mTorso = ball(0.52, 0x7a4a28, 0, 0.72, 0);
+  mTorso.material = monkeyFur; mTorso.scale.set(0.9, 1.05, 0.78); monkeyBody.add(mTorso);
+  const mBelly = ball(0.38, 0xe8bd8a, 0, 0.66, 0.31);
+  mBelly.material = monkeyTan; mBelly.scale.set(0.78, 0.98, 0.48); monkeyBody.add(mBelly);
+  const mHead = new THREE.Group();
+  mHead.position.set(0, 1.55, 0.03); monkeyParts.head = mHead; monkeyBody.add(mHead);
+  const mSkull = ball(0.43, 0x7a4a28, 0, 0, 0);
+  mSkull.material = monkeyFur; mSkull.scale.set(0.96, 0.92, 0.9); mHead.add(mSkull);
+  const mFace = ball(0.34, 0xe8bd8a, 0, -0.03, 0.27);
+  mFace.material = monkeyTan; mFace.scale.set(0.9, 0.82, 0.55); mHead.add(mFace);
+  const mMuzzle = ball(0.22, 0xf2d2a4, 0, -0.17, 0.45);
+  mMuzzle.scale.set(1.18, 0.66, 0.66); mHead.add(mMuzzle);
+  [-1, 1].forEach((sd) => {
+    const ear = ball(0.19, 0x7a4a28, sd * 0.43, 0.08, 0.02);
+    ear.material = monkeyFur; ear.scale.set(0.55, 1, 0.8); mHead.add(ear);
+    const innerEar = ball(0.11, 0xe8bd8a, sd * 0.5, 0.08, 0.08);
+    innerEar.material = monkeyTan; innerEar.scale.set(0.35, 0.85, 0.65); mHead.add(innerEar);
+    mHead.add(ball(0.105, 0xffffff, sd * 0.16, 0.12, 0.43));
+    mHead.add(ball(0.055, 0x140b04, sd * 0.16, 0.12, 0.52));
+    const brow = box(0.2, 0.045, 0.04, 0x3a2410, sd * 0.17, 0.27, 0.46);
+    brow.rotation.z = sd * -0.28; mHead.add(brow); // cara de travesso
+    mHead.add(ball(0.035, 0x8a5a35, sd * 0.07, -0.1, 0.62)); // narina
+  });
+  const mouth = box(0.3, 0.055, 0.04, 0x5d2f1d, 0, -0.29, 0.59);
+  mouth.rotation.z = 0.08; mHead.add(mouth);
+  mHead.add(box(0.2, 0.055, 0.035, 0xffffff, 0, -0.335, 0.585)); // dentinhos
+  // braço direito segurando o cipó; esquerdo é o braço de arremesso
+  const holdArm = new THREE.Group(); holdArm.position.set(0.48, 1.12, 0.05); monkeyBody.add(holdArm);
+  const holdUpper = cyl(0.11, 0.09, 1.0, 0x7a4a28, 0.1, 0.46, 0);
+  holdUpper.material = monkeyFur; holdUpper.rotation.z = -0.22; holdArm.add(holdUpper);
+  holdArm.add(ball(0.14, 0xe8bd8a, 0.21, 0.96, 0.02));
+  const throwArm = new THREE.Group();
+  throwArm.position.set(-0.5, 1.15, 0.14); monkeyParts.throwArm = throwArm; monkeyBody.add(throwArm);
+  const throwUpper = cyl(0.11, 0.09, 0.72, 0x7a4a28, 0, -0.34, 0);
+  throwUpper.material = monkeyFur; throwArm.add(throwUpper);
+  const throwFore = new THREE.Group(); throwFore.position.y = -0.66; throwArm.add(throwFore);
+  const foreMesh = cyl(0.09, 0.075, 0.56, 0x6b3f22, 0, -0.26, 0);
+  foreMesh.material = monkeyDark; throwFore.add(foreMesh);
+  throwFore.add(ball(0.14, 0xe8bd8a, 0, -0.56, 0.02)); // mão
+  const heldPeel = makeBananaPeel();
+  heldPeel.scale.setScalar(0.82); heldPeel.position.set(0, -0.68, 0.1);
+  heldPeel.rotation.x = 0.5; monkeyParts.heldPeel = heldPeel; throwFore.add(heldPeel);
+  [-1, 1].forEach((sd) => { // perninhas penduradas do tronco
+    const legPivot = new THREE.Group(); legPivot.position.set(sd * 0.3, 0.3, 0.08); monkeyBody.add(legPivot);
+    const thigh = cyl(0.13, 0.1, 0.58, 0x7a4a28, sd * 0.08, -0.24, 0.05);
+    thigh.material = monkeyFur; thigh.rotation.z = sd * 0.28; legPivot.add(thigh);
+    const shin = cyl(0.09, 0.075, 0.5, 0x6b3f22, sd * 0.2, -0.62, 0.12);
+    shin.material = monkeyDark; shin.rotation.x = -0.25; legPivot.add(shin);
+    const foot = ball(0.13, 0xe8bd8a, sd * 0.22, -0.9, 0.24);
+    foot.scale.set(0.85, 0.55, 1.45); legPivot.add(foot);
+  });
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.28, 0.42, -0.34), new THREE.Vector3(0.78, 0.28, -0.48),
+    new THREE.Vector3(1.02, 0.72, -0.42), new THREE.Vector3(0.82, 1.12, -0.3)
+  ]);
+  const monkeyTail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 16, 0.065, 7), monkeyDark);
+  monkeyParts.tail = monkeyTail; monkeyBody.add(monkeyTail);
+  monkeyMesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  const monkeyShadow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 18),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24 }));
+  monkeyShadow.rotation.x = -Math.PI / 2; monkeyShadow.position.y = -1.18;
+  monkeyShadow.name = 'monkey-shadow'; monkeyMesh.add(monkeyShadow);
+  monkeyMesh.visible = false; scene.add(monkeyMesh);
   // mini dino perseguidor
   dinoMesh = new THREE.Group();
   const db = ball(0.55, 0x3fae5a, 0, 0.85, 0); db.scale.set(0.9, 1, 1.3); dinoMesh.add(db);
@@ -837,6 +923,22 @@ function spawnScenery(z) {
 
 // ------------------------------------------------------------- obstáculos
 const OBSTACLES = ['log', 'rock', 'branch', 'fence', 'mud'];
+function makeBananaPeel() { // casca aberta, tiras amarelas pra cima
+  const g = new THREE.Group();
+  const center = ball(0.17, 0xf2c230, 0, 0.1, 0);
+  center.scale.set(1, 0.55, 1); g.add(center);
+  for (let i = 0; i < 4; i++) {
+    const pivot = new THREE.Group();
+    pivot.rotation.y = i * Math.PI / 2 + 0.4;
+    const strip = cone(0.14, 0.58, 0xffd93b, 0.2, 0.24, 0);
+    strip.rotation.z = -0.88; pivot.add(strip);
+    const inner = cone(0.085, 0.44, 0xfff3b0, 0.17, 0.22, 0.035);
+    inner.rotation.z = -0.88; pivot.add(inner);
+    g.add(pivot);
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
 function makeObstacle(type) {
   const g = new THREE.Group();
   if (type === 'log') {
@@ -881,8 +983,7 @@ function makeObstacle(type) {
       new THREE.MeshBasicMaterial({ color: 0x9fd8ef, transparent: true, opacity: 0.5 }));
     shine.rotation.x = -Math.PI / 2; shine.position.set(0.2, 0.055, 0.3); g.add(shine);
   } else if (type === 'banana') {
-    const b = cone(0.32, 0.5, 0xffd93b, 0, 0.18, 0); b.rotation.x = Math.PI; g.add(b);
-    g.add(ball(0.16, 0xffe873, 0.22, 0.1, 0.15)); g.add(ball(0.16, 0xffe873, -0.22, 0.1, -0.1));
+    g.add(makeBananaPeel());
   } else if (type === 'animal') {
     const kinds = [0x3e6b35, 0xd99a2b, 0x4a7c59]; // jacaré, onça, jiboia
     const c = kinds[state.invasionKind % 3];
@@ -907,52 +1008,142 @@ function spawnObstacle(type, lane, z) {
   scene.add(o); obstacles.push(o);
   return o;
 }
-// semente vermelha coletável (pau-brasil/tento): corpo oval achatado
-// de esfera, textura vermelha viva e BORDA PRETA em volta (casca preta
-// um pouco maior por trás, BackSide) pra destacar na pista e na noite.
-// Geometria e materiais compartilhados entre todas pra não pesar.
-let seedAssets = null;
-function getSeedAssets() {
-  if (seedAssets) return seedAssets;
-  const bodyGeo = new THREE.SphereGeometry(0.32, 20, 16);
+// Rosa: o macaco aparece pendurado no cipó ao lado da pista, mira e
+// joga 5 cascas de banana uma por uma. Cada casca voa em arco da mão
+// dele até a faixa sorteada e só vira obstáculo quando pousa na pista.
+function startMonkeyThrow() {
+  if (!monkeyMesh) return;
+  const targets = [];
+  for (let i = 0; i < 5; i++) targets.push({
+    lane: Math.floor(Math.random() * 3) - 1,
+    z: -(38 + state.speed * 0.45) - i * 8,
+    at: 0.72 + i * 0.58
+  });
+  monkeyAnim = { t: 0, next: 0, targets, x: 7.4, y: 3.7, z: -21 };
+  monkeyMesh.visible = true;
+  if (monkeyParts.heldPeel) monkeyParts.heldPeel.visible = true; // já entra com casca na mão
+  sfx.monkey();
+}
+function cancelMonkeyThrow() {
+  monkeyAnim = null;
+  if (monkeyMesh) monkeyMesh.visible = false;
+}
+function throwBananaPeel(target) {
+  const o = spawnObstacle('banana', target.lane, target.z);
+  const fromX = monkeyAnim.x - 0.55, fromY = monkeyAnim.y + 1.0, fromZ = monkeyAnim.z + 0.35;
+  o.userData.hit = true; // voando ainda não derruba ninguém
+  o.userData.flying = {
+    t: 0, dur: 0.62, fromX, fromY, fromZ,
+    toX: LANES[target.lane + 1], toZ: target.z
+  };
+  o.userData.baseX = fromX;
+  o.position.set(fromX, fromY, fromZ);
+  placeOnTrack(o);
+  sfx.throwBanana();
+}
+function updateMonkey(dt, t) {
+  if (!monkeyMesh || !monkeyAnim) return;
+  if (!state.running || state.over) { cancelMonkeyThrow(); return; }
+  if (state.corgiReturn > 0) return; // congela enquanto a nave leva ele
+  monkeyAnim.t += dt;
+  const at = monkeyAnim.t;
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const enterK = smooth(0, 0.65, at), exitK = smooth(4.15, 4.85, at);
+  let x = lerp(7.4, 4.05, enterK), y = lerp(3.7, 1.2, enterK), z = lerp(-21, -19.5, enterK);
+  x = lerp(x, 7.7, exitK); y = lerp(y, 4.1, exitK); z = lerp(z, -21, exitK);
+  if (at > 0.65 && at < 4.15) y += Math.abs(Math.sin(at * 7)) * 0.055; // pulinhos de travesso
+  monkeyAnim.x = x; monkeyAnim.y = y; monkeyAnim.z = z;
+  monkeyMesh.position.set(x + curveOffset(z), y, z);
+  monkeyMesh.rotation.y = curveYaw(z) - 0.16; // de frente pra câmera/corredor
+  monkeyMesh.rotation.z = Math.sin(at * 5.2) * 0.15 * (1 - enterK) +
+    Math.sin(at * 4.4) * 0.1 * exitK + Math.sin(t * 3.1) * 0.025;
+  if (monkeyParts.body) monkeyParts.body.rotation.z = Math.sin(at * 6.2) * 0.045;
+  if (monkeyParts.head) {
+    monkeyParts.head.rotation.z = Math.sin(at * 5.4) * 0.09;
+    monkeyParts.head.rotation.y = Math.sin(at * 2.7) * 0.12 - 0.08;
+  }
+  if (monkeyParts.tail) monkeyParts.tail.rotation.y = Math.sin(t * 4.2) * 0.16;
+  // braço de arremesso: prepara pra trás com a casca na mão, solta no
+  // instante do alvo e volta pra pegar a próxima
+  let armAngle = 0.22, held = true; // casca na mão até o arremesso
+  for (const target of monkeyAnim.targets) {
+    if (at >= target.at - 0.38 && at < target.at) {
+      const k = clamp01((at - (target.at - 0.38)) / 0.38);
+      armAngle = lerp(0.22, 2.35, k * k); held = true;
+    } else if (at >= target.at && at < target.at + 0.22) {
+      const k = clamp01((at - target.at) / 0.22);
+      armAngle = lerp(2.35, -1.15, 1 - (1 - k) * (1 - k)); held = false;
+    } else if (at >= target.at + 0.22 && at < target.at + 0.5) {
+      const k = clamp01((at - (target.at + 0.22)) / 0.28);
+      armAngle = lerp(-1.15, 0.22, k * k * (3 - 2 * k)); held = false;
+    }
+  }
+  if (monkeyParts.throwArm) monkeyParts.throwArm.rotation.z = armAngle;
+  if (monkeyParts.heldPeel) monkeyParts.heldPeel.visible = held;
+  while (monkeyAnim.next < monkeyAnim.targets.length &&
+         at >= monkeyAnim.targets[monkeyAnim.next].at) {
+    throwBananaPeel(monkeyAnim.targets[monkeyAnim.next]);
+    monkeyAnim.next += 1;
+  }
+  if (at >= 4.9) cancelMonkeyThrow();
+}
+
+// manga coletável: corpo oval bojudinho de esfera deformada, textura
+// amarelo-alaranjada com bochecha vermelha, cabinho marrom e folhinha
+// verde balançando. Geometria e materiais compartilhados pra não pesar.
+let mangoAssets = null;
+function getMangoAssets() {
+  if (mangoAssets) return mangoAssets;
+  const bodyGeo = new THREE.SphereGeometry(0.34, 20, 16);
   const pos = bodyGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const ny = y / 0.32; // -1 embaixo, +1 no topo
-    const width = 0.92 - 0.16 * Math.max(0, ny); // topo afinando, base redonda
-    pos.setXYZ(i, x * width, y * 1.18, z * 0.62); // oval achatada de semente
+    const ny = y / 0.34; // -1 embaixo, +1 no topo
+    const width = 1.04 - 0.3 * Math.max(0, ny) + 0.06 * Math.max(0, -ny);
+    const bend = 0.055 * ny; // leve curvatura de manga
+    pos.setXYZ(i, x * width + bend, y * 1.22, z * 0.8);
   }
   bodyGeo.computeVertexNormals();
-  seedAssets = {
+  mangoAssets = {
     bodyGeo,
     bodyMat: new THREE.MeshLambertMaterial({
-      map: TEX.seed, emissive: 0x66000a, emissiveIntensity: 0.45 }),
-    // borda preta: mesma forma um pouco maior, só a face de trás aparece
-    outlineMat: new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide }),
-    eyeGeo: new THREE.SphereGeometry(1, 12, 8),
-    eyeMat: mat(0x14060a)
+      map: TEX.mango, emissive: 0x5a2600, emissiveIntensity: 0.42 }),
+    stemGeo: new THREE.CylinderGeometry(0.035, 0.055, 0.3, 8),
+    stemMat: mat(0x6b4423),
+    leafGeo: new THREE.SphereGeometry(0.17, 12, 8),
+    leafMat: mat(0x2f9e44),
+    veinGeo: new THREE.BoxGeometry(0.34, 0.018, 0.026),
+    veinMat: mat(0x1e6b2e)
   };
-  return seedAssets;
+  return mangoAssets;
 }
-function makeSeed() {
-  const a = getSeedAssets();
+function makeMango() {
+  const a = getMangoAssets();
   const g = new THREE.Group();
-  const outline = new THREE.Mesh(a.bodyGeo, a.outlineMat); // borda preta
-  outline.scale.set(1.16, 1.12, 1.16);
-  g.add(outline);
   const body = new THREE.Mesh(a.bodyGeo, a.bodyMat);
   body.castShadow = true; g.add(body);
-  const eye = new THREE.Mesh(a.eyeGeo, a.eyeMat); // olhinho preto da semente
-  eye.scale.set(0.09, 0.13, 0.05); eye.position.set(0, 0.24, 0.17);
-  g.add(eye);
+  const stem = new THREE.Mesh(a.stemGeo, a.stemMat); // cabinho marrom
+  stem.position.set(0.1, 0.5, 0); stem.rotation.z = -0.38; stem.castShadow = true;
+  g.add(stem);
+  const leafPivot = new THREE.Group(); // folhinha verde inclinada no topo
+  leafPivot.position.set(0.16, 0.62, 0);
+  const leaf = new THREE.Mesh(a.leafGeo, a.leafMat);
+  leaf.scale.set(1.75, 0.38, 0.72); leaf.position.set(0.2, 0.04, 0);
+  leaf.rotation.z = 0.34; leaf.castShadow = true; leafPivot.add(leaf);
+  const vein = new THREE.Mesh(a.veinGeo, a.veinMat); // nervura da folha
+  vein.position.set(0.2, 0.085, 0.105); vein.rotation.z = 0.34; leafPivot.add(vein);
+  g.add(leafPivot);
+  g.userData.leaf = leafPivot;
   return g;
 }
-function spawnSeedLine(lane, z, n) { // fileira de sementes vermelhas pra coletar
+function spawnMangoLine(lane, z, n) { // fileira de mangas pra coletar
   for (let i = 0; i < (n || 6); i++) {
-    const s = makeSeed();
-    s.position.set(LANES[lane + 1], 0.85, z - i * 2.1);
+    const s = makeMango();
+    s.position.set(LANES[lane + 1], 0.9, z - i * 2.1);
     s.userData.lane = lane; s.userData.baseX = LANES[lane + 1];
-    s.userData.baseY = 0.85; s.userData.bobPhase = Math.random() * 6.28;
+    s.userData.baseY = 0.9; s.userData.bobPhase = Math.random() * 6.28;
     placeOnTrack(s);
     scene.add(s); seedsArr.push(s);
   }
@@ -964,7 +1155,7 @@ function fmtTime(s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60
 function updateHUD() {
   els.distance.textContent = fmtDist(state.distance);
   els.timer.textContent = fmtTime(state.time);
-  els.seeds.textContent = '🔴 ' + state.seeds;
+  els.seeds.textContent = '🥭 ' + state.seeds;
   els.lives.textContent = '❤️'.repeat(Math.max(0, state.lives)) + '🖤'.repeat(Math.max(0, 3 - state.lives));
   els.record.textContent = fmtDist(Math.max(state.record, state.distance));
   els['chaos-fill'].style.width = state.chaos + '%';
@@ -1020,6 +1211,7 @@ function startRun() {
   state.caught = false; state.jaguarCatch = 0; state.lastTripAt = -99; jaguarX = 0.95;
   state.corgiReturn = 0; state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = false;
+  cancelMonkeyThrow();
   state.rescue = 0; els.rescue.classList.add('hidden');
   runPhase = 0; mountK = 0; airK = 0; slideK = 0;
   state.heroes = {}; state.villains = {};
@@ -1034,9 +1226,10 @@ function startRun() {
   processQueue(); // presentes guardados disparam na nova corrida
 }
 // Corgi (299): a nave levanta o corredor, leva ele de volta e solta na
-// largada — distância, tempo, sementes e vidas zeram/recomeçam, a onça
+// largada — distância, tempo, mangas e vidas zeram/recomeçam, a onça
 // volta a perseguir atrás. Fila/efeitos da live e herói x vilão continuam.
 function startCorgiReturn() {
+  cancelMonkeyThrow();
   state.corgiReturn = GIFTS.piranhas.dur;
   state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = true;
@@ -1080,6 +1273,7 @@ function finishCorgiReturn() {
   processQueue();
 }
 function endRun(caughtByJaguar) {
+  cancelMonkeyThrow();
   state.running = false; state.over = true;
   state.corgiReturn = 0; state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = false;
@@ -1095,7 +1289,7 @@ function endRun(caughtByJaguar) {
   els['end-stats'].innerHTML =
     '<div class="stat"><b>' + fmtDist(state.distance) + '</b><span>DISTÂNCIA</span></div>' +
     '<div class="stat"><b>' + fmtTime(state.time) + '</b><span>TEMPO</span></div>' +
-    '<div class="stat"><b>🔴 ' + state.seeds + '</b><span>SEMENTES</span></div>' +
+    '<div class="stat"><b>🥭 ' + state.seeds + '</b><span>MANGAS</span></div>' +
     '<div class="stat"><b>' + fmtDist(state.record) + '</b><span>RECORDE</span></div>';
   els['hero-villain'].innerHTML =
     '<div><h3>🦸 Herói da corrida</h3>' + rankHTML(state.heroes) + '</div>' +
@@ -1308,18 +1502,18 @@ function activateGift(item) {
 }
 function applyGiftEffect(key) {
   switch (key) {
-    case 'gg': state.seeds += 20; toast('🔴 +20 sementes!'); break;
+    case 'gg': state.seeds += 20; toast('🥭 +20 mangas!'); break;
     case 'other': state.seeds += 10; break;
     case 'candy_cane': state.shield = Math.max(state.shield, 7); toast('🍬 Escudo da bengala doce!'); break;
     case 'perfume': state.boost = 6; state.invuln = Math.max(state.invuln, 2); toast('🌸 Fôlego extra!'); break;
     case 'capybara': state.capy = 10; capyMesh.visible = true; toast('🦫 Monta na capivara! Ela derruba tudo por 10s'); break;
     case 'heart_me':
       if (state.lives < 3) { state.lives += 1; toast('🦦 A lontra trouxe uma vida!'); }
-      else { state.seeds += 30; toast('🦦 Lontra trouxe 30 sementes!'); }
+      else { state.seeds += 30; toast('🦦 Lontra trouxe 30 mangas!'); }
       state.magnet = 5; break;
     case 'rose':
-      for (let i = 0; i < 5; i++) spawnObstacle('banana', Math.floor(Math.random() * 3) - 1, -55 - i * 9);
-      toast('🐵 O macaco jogou cascas de banana!'); break;
+      startMonkeyThrow(); // macaco aparece e joga as cascas, uma por uma
+      toast('🐵 O macaco apareceu e tá jogando cascas de banana!'); break;
     case 'love_you': state.slippery = 5; toast('💕 Pista escorregadia por 5s!'); break;
     case 'heart_hands': spawnBirds(); break;
     case 'mini_dino': state.dino = 8; dinoMesh.visible = true; sfx.roar(); toast('🦖 O dino tá atrás de você!'); break;
@@ -1333,7 +1527,7 @@ function applyGiftEffect(key) {
       if (navigator.vibrate) navigator.vibrate([220, 90, 220, 90, 320]);
       toast('🌴 Terremoto! A tela tá tremendo!', 2600); break;
     case 'piranhas': startCorgiReturn(); break;
-    case 'galaxy': state.dark = 12; toast('🌌 Noite escura... só as sementes brilham'); break;
+    case 'galaxy': state.dark = 12; toast('🌌 Noite escura... só as mangas brilham'); break;
   }
   updateHUD();
 }
@@ -1518,7 +1712,7 @@ function tick(now) {
         }
       }
       seedTimer -= dt;
-      if (seedTimer <= 0) { seedTimer = 2.6 + Math.random() * 2.4; spawnSeedLine(Math.floor(Math.random() * 3) - 1, -88); }
+      if (seedTimer <= 0) { seedTimer = 2.6 + Math.random() * 2.4; spawnMangoLine(Math.floor(Math.random() * 3) - 1, -88); }
     }
     updateHUD();
   }
@@ -1655,6 +1849,7 @@ function tick(now) {
   }
   if (dinoMesh.visible) dinoMesh.position.set(state.laneX * 0.7, Math.abs(Math.sin(t * 8)) * 0.16, 3.6);
   updateJaguar(dt, t);
+  updateMonkey(dt, t); // macaco da rosa jogando as cascas
 
   // mundo andando: estrada E grama rolam na mesma velocidade do cenário
   // (antes só a estrada rolava e a grama ficava parada, dessincronizada).
@@ -1673,6 +1868,23 @@ function tick(now) {
   }
   for (let i = obstacles.length - 1; i >= 0; i--) {
     const o = obstacles[i];
+    if (o.userData.flying) { // casca da rosa voando da mão do macaco
+      const f = o.userData.flying;
+      f.t += dt; f.toZ += move; // alvo anda com a pista enquanto ela voa
+      const k = Math.min(1, f.t / f.dur);
+      o.userData.baseX = f.fromX + (f.toX - f.fromX) * k;
+      o.position.z = f.fromZ + (f.toZ - f.fromZ) * k;
+      o.position.y = f.fromY * (1 - k) + Math.sin(k * Math.PI) * 2.1;
+      o.rotation.x += dt * 10; o.rotation.z += dt * 7;
+      placeOnTrack(o);
+      if (k >= 1) { // pousou na pista: agora sim derruba
+        delete o.userData.flying;
+        o.userData.baseX = f.toX; o.position.z = f.toZ; o.position.y = 0;
+        o.rotation.x = 0; o.rotation.z = 0; o.userData.hit = false;
+        placeOnTrack(o); noise(0.12, 0.05, 700);
+      }
+      continue;
+    }
     o.position.z += move;
     placeOnTrack(o);
     if (o.userData.type === 'animal') o.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.12;
@@ -1706,10 +1918,12 @@ function tick(now) {
     if (state.magnet > 0 && s.position.z > -14 && s.position.z < 2) {
       s.userData.baseX += (state.laneX - s.userData.baseX) * dt * 6;
       s.position.y += (1 + state.y - s.position.y) * dt * 6;
-    } else { // semente vermelha flutuando: sobe e desce de leve, girando
+    } else { // manga flutuando: sobe e desce de leve, girando e balançando a folhinha
       s.position.y = (s.userData.baseY || 0.85) +
         Math.sin(t * 3.2 + (s.userData.bobPhase || 0)) * 0.07;
       s.rotation.z = Math.sin(t * 2.4 + (s.userData.bobPhase || 0)) * 0.12;
+      if (s.userData.leaf) s.userData.leaf.rotation.z =
+        Math.sin(t * 3.6 + (s.userData.bobPhase || 0)) * 0.2;
     }
     placeOnTrack(s);
     if (state.running && Math.abs(s.position.z) < 0.9 && Math.abs(s.userData.baseX - state.laneX) < 1 &&
@@ -1830,7 +2044,7 @@ function buildGiftUI() {
   const keys = Object.keys(GIFTS).filter((k) => k !== 'other');
   const item = (k) => {
     const g = GIFTS[k];
-    return '<div class="ticker-item">' + giftIcon(g, 26) + '<span>' + escapeHTML(g.name) +
+    return '<div class="ticker-item">' + giftIcon(g, 36) + '<span>' + escapeHTML(g.name) +
       '<small>' + g.coins + ' moedas · ' + escapeHTML(g.desc) + '</small></span></div>';
   };
   const html = keys.map(item).join('');
