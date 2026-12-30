@@ -19,7 +19,19 @@ ajudam ou atrapalham.
 - **3 vidas**: tropeçou, perde uma; acabou, fim da corrida.
 - **Distância, tempo e recorde**: cronômetro e metros/km na tela,
   recorde salvo no aparelho, sementes coletadas no caminho.
-- Velocidade aumenta conforme a distância.
+- **Curvas na estrada**: a pista faz curvas suaves pra esquerda e pra
+  direita durante a corrida (o mundo dobra, o personagem e a câmera
+  inclinam pra dentro da curva), sem mudar as 3 faixas nem as colisões.
+- **Velocidade acelera de verdade com a distância**: começa tranquilo
+  (~12,5), ~17 aos 500 m, ~20 em 1 km, ~26 em 2 km, ~32 em 3,5 km e
+  teto de 42 bem longe — rápido e tenso, mas ainda dá pra desviar
+  (espaçamento dos obstáculos é em metros e a troca de faixa acelera
+  junto). O campo de visão abre com a velocidade pra dar a sensação.
+- **Texturas desenhadas por código** (canvas, sem arquivo pesado):
+  estrada de terra com trilhas, pedrinhas e rachaduras; grama com
+  fiozinhos e florzinhas; casca e anéis nos troncos; pedra com musgo;
+  folhas e frutinhas nas árvores; palha e grafismo nas ocas; céu com
+  nuvens, luz do sol e sombras suaves.
 
 ## Personagem (imagem substituível)
 
