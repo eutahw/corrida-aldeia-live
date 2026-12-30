@@ -1,0 +1,78 @@
+# Corrida na Aldeia — jogo da live
+
+Runner 3D leve estilo Subway Surfers, versão indígena: o personagem corre
+pela trilha da aldeia, desvia de troncos, pedras, galhos e lama, coleta
+sementes e bate o próprio recorde. A galera da live manda presentes que
+ajudam ou atrapalham.
+
+## Como é o jogo
+
+- **3 faixas**: deslizar pros lados troca de faixa, pra cima pula, pra
+  baixo abaixa. Teclado (setas/WASD) e controle Bluetooth estilo
+  PlayStation também funcionam (analógico/D-pad, X azul pula, quadrado
+  rosa abre o painel de teste — sem guia de controles na tela).
+- **Cenário alterna**: trechos de **estrada de terra da aldeia** (ocas,
+  céu aberto) e trechos de **mata fechada** (trilha entre árvores,
+  neblina e luz mais escura), trocando a cada ~260 m.
+- **Obstáculos da mata**: tronco e cerca (pular), pedra (pular/desviar),
+  galho baixo (abaixar), poça de lama (escorrega e freia).
+- **3 vidas**: tropeçou, perde uma; acabou, fim da corrida.
+- **Distância, tempo e recorde**: cronômetro e metros/km na tela,
+  recorde salvo no aparelho, sementes coletadas no caminho.
+- Velocidade aumenta conforme a distância.
+
+## Personagem (imagem substituível)
+
+O personagem é a imagem **`public/img/personagem.png`**. Pra trocar pela
+arte nova, é só substituir esse arquivo mantendo o nome (PNG com fundo
+transparente funciona melhor). Nenhuma mudança de código é necessária.
+Hoje ele usa a arte do pescador como placeholder.
+
+## Presentes da live
+
+Mesmo sistema do jogo de pesca: **máx. 3 efeitos ativos**, fila visível,
+combo conta **um por um** (cada um só começa quando o anterior acaba),
+presente guardado continua na próxima corrida, fotinha de quem mandou em
+círculo no banner, e tela de fim com **herói x vilão** (top 5 de quem
+ajudou e de quem atrapalhou).
+
+**Ajudam:** GG (+20 sementes) · Bengala Doce (escudo 7s) · Perfume
+(fôlego/velocidade) · Capivara (corre junto e derruba obstáculos) ·
+Heart Me (lontra traz vida extra + ímã de sementes).
+
+**Atrapalham:** Rosa (macaco joga cascas de banana) · Amo você (pista
+escorregadia) · Mãos fazendo coração (pássaros tampam a visão) · Mini
+Dino (persegue e faz tropeçar) · Donut (lama na pista) · Chapéu e
+Bigode (furacão empurra de faixa) · Super GG (arco e flecha: toque pra
+acertar obstáculos) · Coqueiro (chuva e visão turva) · Corgi (nave
+abduz o corredor por uns segundos e devolve) · Galáxia (noite escura).
+
+**Caos da Mata:** medidor enche 3% por presente; em 100%, invasão de
+jacarés, depois onças pintadas, depois jiboias na pista.
+
+## Segurança
+
+Na tela só aparece **AO VIVO** quando conecta — nunca o @ da conta nem a
+sala. O campo de trocar a conta limpa depois de usar, e os botões
+rápidos são só "Conta principal" e "Conta de teste".
+
+## Rodar localmente
+
+```bash
+npm install
+npm start          # http://localhost:3000
+npm test           # smoke test (não conecta no TikTok)
+```
+
+Painel de teste escondido: segurar o canto superior esquerdo por ~1,2s
+(ou quadrado rosa no controle) pra disparar presentes de mentira.
+
+Variáveis: `PORT`, `TIKTOK_USERNAME` (conta inicial),
+`SIGN_API_KEY` (opcional, Euler Stream),
+`DISABLE_TIKTOK_CONNECT=1` (modo teste, sem live).
+
+## Deploy (quando for a hora)
+
+Mesmo caminho do jogo de pesca: repositório no GitHub + Web Service
+gratuito no Render (`render.yaml` pronto, plano free, sem cartão).
+Servidor free dorme parado: abrir o link uns minutos antes da live.
