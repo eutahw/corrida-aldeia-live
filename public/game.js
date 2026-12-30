@@ -806,20 +806,22 @@ function makeObstacle(type) {
   return g;
 }
 function spawnObstacle(type, lane, z) {
+  // lane vem em -1/0/1 (esquerda/meio/direita); LANES é indexado 0/1/2.
+  // Sem o +1, a faixa direita nunca recebia obstáculo e a esquerda nascia NaN.
   const o = makeObstacle(type);
-  o.position.set(LANES[lane], 0, z === undefined ? -92 : z);
+  o.position.set(LANES[lane + 1], 0, z === undefined ? -92 : z);
   o.userData.lane = lane; o.userData.hit = false;
-  o.userData.baseX = LANES[lane]; o.userData.baseRotY = 0;
+  o.userData.baseX = LANES[lane + 1]; o.userData.baseRotY = 0;
   placeOnTrack(o);
   scene.add(o); obstacles.push(o);
   return o;
 }
 function spawnSeedLine(lane, z, n) {
   for (let i = 0; i < (n || 6); i++) {
-    const s = ball(0.24, 0xffc93c, LANES[lane], 0.85, z - i * 2.1);
+    const s = ball(0.24, 0xffc93c, LANES[lane + 1], 0.85, z - i * 2.1);
     s.material = new THREE.MeshBasicMaterial({ color: 0xffc93c });
     const inner = ball(0.13, 0xc1121f, 0, 0, 0); inner.material = new THREE.MeshBasicMaterial({ color: 0xc1121f });
-    s.add(inner); s.userData.lane = lane; s.userData.baseX = LANES[lane];
+    s.add(inner); s.userData.lane = lane; s.userData.baseX = LANES[lane + 1];
     placeOnTrack(s);
     scene.add(s); seedsArr.push(s);
   }
@@ -860,7 +862,7 @@ function startRun() {
   spawnTimer = 1.2; seedTimer = 0.6;
   els['start-screen'].classList.add('hidden');
   els['end-screen'].classList.add('hidden');
-  toast('🐆 A onça tá atrás de você! Corre, Tahw!', 2600);
+  // sem frase na tela: ela aparecendo e rugindo já dizem tudo
   jaguarAppear(4.2, false); // aparece rugindo e corre atrás, depois fica pra trás
   updateHUD();
   processQueue(); // presentes guardados disparam na nova corrida
@@ -1150,7 +1152,7 @@ function shootArrow() {
 // ------------------------------------------------------------- zonas
 const ZONES = {
   estrada: { sky:new THREE.Color(0x8fd3f4), fog:[30, 100], ground:new THREE.Color(0xffffff), sun:1.35, hemi:0.95, label:'🌤️ Estrada da aldeia' },
-  mata:    { sky:new THREE.Color(0x2e5d43), fog:[14, 62], ground:new THREE.Color(0x8fae8c), sun:0.6, hemi:0.62, label:'🌳 Mata fechada!' }
+  mata:    { sky:new THREE.Color(0x2e5d43), fog:[14, 62], ground:new THREE.Color(0xa9c79b), sun:0.6, hemi:0.62, label:'🌳 Mata fechada!' }
 };
 function setZone(zone) {
   if (state.zone === zone) return;
@@ -1397,8 +1399,14 @@ function tick(now) {
   if (dinoMesh.visible) dinoMesh.position.set(state.laneX * 0.7, Math.abs(Math.sin(t * 8)) * 0.16, 3.6);
   updateJaguar(dt, t);
 
-  // mundo andando
-  if (move > 0) roadMat.userData.tex.offset.y += move / 7.7;
+  // mundo andando: estrada E grama rolam na mesma velocidade do cenário
+  // (antes só a estrada rolava e a grama ficava parada, dessincronizada).
+  // offset = move * repetições / comprimento do plano (180), pra textura
+  // acompanhar exatamente árvores/obstáculos, nas curvas e nos dois cenários.
+  if (move > 0) {
+    TEX.road.offset.y += move * 22 / 180;
+    TEX.grass.offset.y += move * 30 / 180;
+  }
   sceneryTimer -= move;
   if (move > 0 && sceneryTimer <= 0) { sceneryTimer = 4.2; spawnScenery(-96); }
   for (let i = scenery.length - 1; i >= 0; i--) {
