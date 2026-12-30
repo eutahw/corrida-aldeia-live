@@ -43,7 +43,8 @@ const state = {
   record:Number(localStorage.getItem('corrida-aldeia-recorde') || 0),
   chaos:0, invasion:0, invasionKind:0, zone:'estrada', zoneDist:0,
   active:[], queue:[], heroes:{}, villains:{}, sound:localStorage.getItem('corrida-som') !== 'nao',
-  abducted:0, bow:0, shield:0, magnet:0, capy:0, slippery:0, rain:0, dark:0, hurricane:0, dino:0
+  abducted:0, bow:0, shield:0, magnet:0, capy:0, slippery:0, rain:0, dark:0, hurricane:0, dino:0,
+  curve:0, curveTarget:0, curveDist:0, boost:0, speedMark:0
 };
 const LANES = [-2.2, 0, 2.2];
 let ws = null;
@@ -105,12 +106,207 @@ const sfx = {
 
 // ------------------------------------------------------------- three.js
 let renderer, scene, camera, runner, runnerSprite, capyMesh, dinoMesh, shipMesh, shipSprite;
-let groundMat, roadMat, sun, hemi;
-const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [];
+let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
+const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [];
+
+// ---- texturas desenhadas em canvas (bonito sem pesar: nada de arquivo)
+let _seed = 7;
+function rnd() { _seed = (_seed * 16807) % 2147483647; return (_seed - 1) / 2147483646; }
+function canvasTex(w, h, painter, rx, ry) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  painter(cv.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(rx || 1, ry || 1);
+  tex.anisotropy = 4;
+  if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+function speckle(cx, w, h, colors, n, sMin, sMax) {
+  for (let i = 0; i < n; i++) {
+    cx.fillStyle = colors[Math.floor(rnd() * colors.length)];
+    const sz = sMin + rnd() * (sMax - sMin);
+    cx.beginPath(); cx.ellipse(rnd() * w, rnd() * h, sz, sz * (0.5 + rnd() * 0.7), rnd() * 3, 0, 7); cx.fill();
+  }
+}
+const TEX = {};
+function buildTextures() {
+  TEX.grass = canvasTex(256, 256, (cx, w, h) => {
+    cx.fillStyle = '#4e9a3e'; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['#57a845', '#438a34', '#63b34e', '#3c7d2f'], 260, 6, 22);
+    for (let i = 0; i < 2400; i++) { // fiozinhos de grama
+      cx.strokeStyle = ['#6fc258', '#3f8a33', '#83cc6a', '#35702a'][i % 4];
+      cx.lineWidth = 1.4;
+      const x = rnd() * w, y = rnd() * h;
+      cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + (rnd() - 0.5) * 5, y - 4 - rnd() * 6); cx.stroke();
+    }
+    speckle(cx, w, h, ['#e8d44d', '#ffffff', '#e88bb0'], 26, 1, 2.4); // florzinhas
+  }, 16, 30);
+  TEX.road = canvasTex(256, 256, (cx, w, h) => {
+    cx.fillStyle = '#b57e49'; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['#a56f3c', '#c48c55', '#9a6535', '#cd9a63'], 320, 5, 20);
+    // trilhas gastas onde o povo passa (duas faixas escuras)
+    [52, 204].forEach((x) => {
+      const g = cx.createLinearGradient(x - 34, 0, x + 34, 0);
+      g.addColorStop(0, 'rgba(120,78,40,0)'); g.addColorStop(0.5, 'rgba(120,78,40,.5)');
+      g.addColorStop(1, 'rgba(120,78,40,0)');
+      cx.fillStyle = g; cx.fillRect(x - 34, 0, 68, h);
+    });
+    speckle(cx, w, h, ['#8a5a2e', '#d9b380', '#7c7c7c', '#e6c491'], 700, 0.8, 2.6); // pedrinhas
+    cx.strokeStyle = 'rgba(90,58,28,.55)'; cx.lineWidth = 1.3; // rachaduras
+    for (let i = 0; i < 14; i++) {
+      let x = rnd() * w, y = rnd() * h; cx.beginPath(); cx.moveTo(x, y);
+      for (let j = 0; j < 5; j++) { x += (rnd() - 0.5) * 26; y += rnd() * 18; cx.lineTo(x, y); }
+      cx.stroke();
+    }
+    // divisórias das faixas, gastas
+    cx.fillStyle = 'rgba(255,242,205,.8)';
+    [84, 168].forEach((x) => { for (let y = 6; y < h; y += 64) cx.fillRect(x, y, 5, 34); });
+    speckle(cx, w, h, ['rgba(181,126,73,.8)'], 160, 1, 3);
+    // bordas: terra escura + matinhos
+    cx.fillStyle = '#7e5227'; cx.fillRect(0, 0, 8, h); cx.fillRect(w - 8, 0, 8, h);
+    for (let i = 0; i < 260; i++) {
+      cx.strokeStyle = ['#57a845', '#6fc258', '#438a34'][i % 3]; cx.lineWidth = 1.6;
+      const x = rnd() < 0.5 ? rnd() * 16 : w - rnd() * 16, y = rnd() * h;
+      cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + (rnd() - 0.5) * 6, y - 5 - rnd() * 7); cx.stroke();
+    }
+  }, 1, 22);
+  TEX.bark = canvasTex(128, 256, (cx, w, h) => {
+    cx.fillStyle = '#6e4525'; cx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) { // sulcos verticais da casca
+      cx.strokeStyle = ['#59371c', '#7f5430', '#4c2e16', '#8a6038'][i % 4];
+      cx.lineWidth = 1.5 + rnd() * 3;
+      let x = rnd() * w; cx.beginPath(); cx.moveTo(x, -6);
+      for (let y = 0; y <= h; y += 32) { x += (rnd() - 0.5) * 7; cx.lineTo(x, y); }
+      cx.stroke();
+    }
+    speckle(cx, w, h, ['#4c2e16', '#8a6038'], 120, 1, 3.4);
+  }, 2, 1);
+  TEX.rings = canvasTex(128, 128, (cx, w, h) => {
+    cx.fillStyle = '#d9b380'; cx.fillRect(0, 0, w, h);
+    for (let r = 58; r > 4; r -= 6 + rnd() * 5) {
+      cx.strokeStyle = r % 12 < 6 ? '#b98d55' : '#c9a06a'; cx.lineWidth = 2.4;
+      cx.beginPath(); cx.arc(w / 2, h / 2, r, 0, 7); cx.stroke();
+    }
+    cx.fillStyle = '#8a5a2e'; cx.beginPath(); cx.arc(w / 2, h / 2, 4, 0, 7); cx.fill();
+  });
+  TEX.stone = canvasTex(192, 192, (cx, w, h) => {
+    cx.fillStyle = '#8d9299'; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['#7a8087', '#9aa0a6', '#6e747b', '#a8adb3'], 240, 5, 20);
+    speckle(cx, w, h, ['#5d646b', '#c2c7cc'], 500, 0.7, 2.2);
+    cx.strokeStyle = 'rgba(70,76,82,.7)'; cx.lineWidth = 1.4;
+    for (let i = 0; i < 10; i++) {
+      let x = rnd() * w, y = rnd() * h; cx.beginPath(); cx.moveTo(x, y);
+      for (let j = 0; j < 4; j++) { x += (rnd() - 0.5) * 40; y += (rnd() - 0.5) * 40; cx.lineTo(x, y); }
+      cx.stroke();
+    }
+    speckle(cx, w, h, ['rgba(87,138,62,.75)', 'rgba(63,110,46,.8)'], 60, 2, 6); // musgo
+  }, 1, 1);
+  TEX.leaf = canvasTex(192, 192, (cx, w, h) => {
+    cx.fillStyle = '#2e7d32'; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['#35963c', '#27702c', '#43a047', '#1f5c24'], 200, 8, 24);
+    for (let i = 0; i < 900; i++) { // folhinhas
+      cx.save(); cx.translate(rnd() * w, rnd() * h); cx.rotate(rnd() * 6.3);
+      cx.fillStyle = ['#4caf50', '#66bb6a', '#2e7d32', '#81c784', '#388e3c'][i % 5];
+      cx.beginPath(); cx.ellipse(0, 0, 5 + rnd() * 4, 2.4 + rnd() * 2, 0, 0, 7); cx.fill(); cx.restore();
+    }
+    speckle(cx, w, h, ['#c1121f', '#e63946'], 22, 1.2, 2.4); // frutinhas vermelhas
+  }, 2, 2);
+  TEX.thatch = canvasTex(192, 192, (cx, w, h) => {
+    cx.fillStyle = '#a87c3a'; cx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1500; i++) { // palha do telhado da oca
+      cx.strokeStyle = ['#c49a4e', '#8f6628', '#dbb266', '#7c571f'][i % 4];
+      cx.lineWidth = 1.5;
+      const x = rnd() * w, y = rnd() * h;
+      cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + (rnd() - 0.5) * 7, y + 14 + rnd() * 16); cx.stroke();
+    }
+    cx.fillStyle = 'rgba(90,60,20,.35)';
+    for (let y = 30; y < h; y += 42) cx.fillRect(0, y, w, 5); // fiadas da palha
+  }, 3, 2);
+  TEX.ocaWall = canvasTex(256, 128, (cx, w, h) => {
+    cx.fillStyle = '#c9a06a'; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['#b98d55', '#d9b380', '#a87c4a'], 220, 4, 14);
+    cx.fillStyle = 'rgba(122,74,34,.5)';
+    for (let y = 20; y < h; y += 26) cx.fillRect(0, y, w, 3); // taipa
+    // grafismo pintado na parede
+    cx.strokeStyle = '#8f2d1e'; cx.lineWidth = 4;
+    for (let x = 16; x < w; x += 42) {
+      cx.beginPath();
+      cx.moveTo(x, 58); cx.lineTo(x + 13, 40); cx.lineTo(x + 26, 58); cx.lineTo(x + 13, 76);
+      cx.closePath(); cx.stroke();
+      cx.beginPath(); cx.moveTo(x + 6, 58); cx.lineTo(x + 20, 58); cx.stroke();
+    }
+  }, 2, 1);
+  TEX.plank = canvasTex(128, 128, (cx, w, h) => {
+    cx.fillStyle = '#a9743f'; cx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 120; i++) {
+      cx.strokeStyle = ['#8f5f30', '#bd8550', '#7c4f26'][i % 3]; cx.lineWidth = 1.3;
+      const y = rnd() * h; cx.beginPath(); cx.moveTo(0, y);
+      cx.bezierCurveTo(w * 0.3, y + (rnd() - 0.5) * 8, w * 0.7, y + (rnd() - 0.5) * 8, w, y); cx.stroke();
+    }
+    speckle(cx, w, h, ['#6e4525'], 26, 1.4, 3); // nós da madeira
+  }, 1, 1);
+  TEX.cloud = canvasTex(256, 128, (cx, w, h) => {
+    cx.clearRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) {
+      const x = 34 + rnd() * (w - 68), y = 46 + rnd() * 36, r = 17 + rnd() * 26;
+      const g = cx.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, 'rgba(255,255,255,.95)');
+      g.addColorStop(0.65, 'rgba(255,255,255,.55)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill();
+    }
+  });
+  TEX.cloud.wrapS = TEX.cloud.wrapT = THREE.ClampToEdgeWrapping;
+}
+function texMat(tex, color) {
+  return new THREE.MeshLambertMaterial({ map: tex, color: color === undefined ? 0xffffff : color });
+}
+
+// ---- curvas da pista: o mundo dobra conforme a distância
+// curve em [-1,1]; deslocamento quadrático com a distância à frente,
+// então perto do corredor é reto e longe a estrada vira de verdade.
+function curveOffset(z) {
+  const ahead = Math.max(0, Math.min(115, -z));
+  return state.curve * ahead * ahead * 0.00155;
+}
+function curveYaw(z) {
+  const ahead = Math.max(0, Math.min(115, -z));
+  return -Math.atan(2 * state.curve * 0.00155 * ahead);
+}
+function placeOnTrack(obj) { // posição lógica -> posição visual na curva
+  const baseX = obj.userData.baseX === undefined ? obj.position.x : obj.userData.baseX;
+  obj.position.x = baseX + curveOffset(obj.position.z);
+  obj.rotation.y = (obj.userData.baseRotY || 0) + curveYaw(obj.position.z);
+}
+function bendGround(mesh) { // dobra os vértices do chão/estrada
+  const pos = mesh.geometry.attributes.position;
+  const base = mesh.userData.basePos;
+  for (let i = 0; i < pos.count; i++) {
+    const bx = base[i * 3], bz = base[i * 3 + 2];
+    pos.setX(i, bx + curveOffset(bz + mesh.position.z));
+  }
+  pos.needsUpdate = true;
+}
+function updateCurve(dt) {
+  if (state.running && state.abducted <= 0) {
+    state.curveDist += state.speed * dt * 0.62;
+    if (state.curveDist > 190 + Math.random() * 130) {
+      state.curveDist = 0;
+      const options = [-1, -0.6, -0.3, 0, 0.3, 0.6, 1]
+        .filter((v) => Math.abs(v - state.curveTarget) > 0.25);
+      state.curveTarget = options[Math.floor(Math.random() * options.length)];
+      if (state.curveTarget >= 0.6) toast('↪️ Curva pra direita!', 1500);
+      else if (state.curveTarget <= -0.6) toast('↩️ Curva pra esquerda!', 1500);
+    }
+  }
+  // entra na curva devagar, sem tranco
+  state.curve += (state.curveTarget - state.curve) * Math.min(1, dt * 0.22);
+}
 const clock = { last: performance.now() };
 let spawnTimer = 0, seedTimer = 0, sceneryTimer = 0;
 
-function mat(color) { return new THREE.MeshLambertMaterial({ color }); }
+function mat(color, map) { return new THREE.MeshLambertMaterial(map ? { color, map } : { color }); }
 function box(w, h, d, color, x, y, z) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
   m.position.set(x || 0, y || 0, z || 0); return m;
@@ -130,43 +326,61 @@ function ball(r, color, x, y, z) {
 
 function initThree() {
   renderer = new THREE.WebGLRenderer({ canvas: els.game, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  buildTextures();
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8fd3f4);
   scene.fog = new THREE.Fog(0x8fd3f4, 26, 92);
   camera = new THREE.PerspectiveCamera(62, 1, 0.1, 160);
   camera.position.set(0, 5.4, 8.6);
   camera.lookAt(0, 1.4, -8);
-  hemi = new THREE.HemisphereLight(0xcfefff, 0x4a7c3a, 0.95); scene.add(hemi);
-  sun = new THREE.DirectionalLight(0xfff2cc, 1.15);
-  sun.position.set(6, 14, 4); scene.add(sun);
+  hemi = new THREE.HemisphereLight(0xd8f2ff, 0x4a7c3a, 0.95); scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xfff0c4, 1.35);
+  sun.position.set(11, 19, 7);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
+  sun.shadow.camera.top = 34; sun.shadow.camera.bottom = -20;
+  sun.shadow.camera.near = 2; sun.shadow.camera.far = 60;
+  sun.shadow.bias = -0.0006;
+  scene.add(sun); scene.add(sun.target);
 
-  // chão de grama + estrada de terra com faixas (textura desenhada)
-  groundMat = mat(0x58a447);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 170), groundMat);
-  ground.rotation.x = -Math.PI / 2; ground.position.z = -60; scene.add(ground);
+  // chão de grama + estrada de terra, segmentados pra dobrar nas curvas
+  groundMat = texMat(TEX.grass);
+  const groundGeo = new THREE.PlaneGeometry(110, 180, 6, 60);
+  groundGeo.rotateX(-Math.PI / 2);
+  groundMesh = new THREE.Mesh(groundGeo, groundMat);
+  groundMesh.position.z = -62;
+  groundMesh.receiveShadow = true;
+  groundMesh.userData.basePos = groundGeo.attributes.position.array.slice();
+  scene.add(groundMesh);
 
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
-  const cx = cv.getContext('2d');
-  cx.fillStyle = '#b07a45'; cx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 900; i++) {
-    cx.fillStyle = ['#9c6838', '#c18a52', '#a87440'][i % 3];
-    cx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
-  }
-  cx.fillStyle = 'rgba(255,240,200,.75)';
-  [62, 190].forEach((x) => { for (let y = 0; y < 256; y += 64) cx.fillRect(x, y, 5, 34); });
-  cx.fillStyle = '#8a5a2e'; cx.fillRect(0, 0, 9, 256); cx.fillRect(247, 0, 9, 256);
-  const roadTex = new THREE.CanvasTexture(cv);
-  roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping; roadTex.repeat.set(1, 22);
-  roadMat = new THREE.MeshLambertMaterial({ map: roadTex });
-  roadMat.userData.tex = roadTex;
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 170), roadMat);
-  road.rotation.x = -Math.PI / 2; road.position.set(0, 0.02, -60); scene.add(road);
+  roadMat = texMat(TEX.road);
+  roadMat.userData.tex = TEX.road;
+  const roadGeo = new THREE.PlaneGeometry(8.6, 180, 2, 72);
+  roadGeo.rotateX(-Math.PI / 2);
+  roadMesh = new THREE.Mesh(roadGeo, roadMat);
+  roadMesh.position.set(0, 0.02, -62);
+  roadMesh.receiveShadow = true;
+  roadMesh.userData.basePos = roadGeo.attributes.position.array.slice();
+  scene.add(roadMesh);
 
-  // montanhas ao fundo
+  // montanhas ao fundo + nuvens fofinhas no céu
   for (let i = 0; i < 7; i++) {
     const m = cone(16 + Math.random() * 12, 13 + Math.random() * 9, 0x4e7d5a, -52 + i * 17, 5, -118);
-    scene.add(m);
+    m.userData.baseX = m.position.x;
+    scene.add(m); clouds.push(m);
+  }
+  const cloudMat = new THREE.MeshBasicMaterial({ map: TEX.cloud, transparent: true, depthWrite: false, fog: false });
+  for (let i = 0; i < 13; i++) {
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(17 + Math.random() * 15, 7 + Math.random() * 5), cloudMat);
+    c.position.set(-55 + Math.random() * 110, 17 + Math.random() * 15, -78 - Math.random() * 42);
+    c.userData.baseX = c.position.x;
+    c.userData.drift = 0.25 + Math.random() * 0.5;
+    scene.add(c); clouds.push(c);
   }
   buildRunner(); buildCompanions();
   for (let i = 0; i < 26; i++) spawnScenery(-8 - i * 4.2);
@@ -178,12 +392,16 @@ function buildRunner() {
   // Personagem = imagem substituível (img/personagem.png). Trocar o
   // arquivo troca o personagem, sem mexer no código.
   const tex = new THREE.TextureLoader().load('img/personagem.png');
-  tex.encoding = THREE.sRGBEncoding;
+  if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
   runnerSprite = new THREE.Mesh(
     new THREE.PlaneGeometry(1.9, 2.35),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide })
   );
   runnerSprite.position.y = 1.22;
+  runnerSprite.castShadow = true;
+  runnerSprite.customDepthMaterial = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.08
+  });
   runner.add(runnerSprite);
   // sombra simples
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 18),
@@ -210,7 +428,7 @@ function buildCompanions() {
   // nave do corgi (imagem recortada da pesca)
   shipMesh = new THREE.Group();
   const tex = new THREE.TextureLoader().load('img/corgi_nave.png');
-  tex.encoding = THREE.sRGBEncoding;
+  if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
   shipSprite = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.5),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05 }));
   shipMesh.add(shipSprite);
@@ -224,17 +442,31 @@ function buildCompanions() {
 function makeTree(big) {
   const g = new THREE.Group();
   const s = big ? 1.5 : 1;
-  g.add(cyl(0.16 * s, 0.24 * s, 1.7 * s, 0x6e4525, 0, 0.85 * s, 0));
-  g.add(ball(1.05 * s, 0x2e7d32, 0, 2.3 * s, 0));
-  g.add(ball(0.75 * s, 0x43a047, 0.6 * s, 1.8 * s, 0.2));
-  g.add(ball(0.7 * s, 0x388e3c, -0.6 * s, 1.9 * s, -0.15));
+  const trunk = cyl(0.16 * s, 0.26 * s, 1.9 * s, 0xffffff, 0, 0.95 * s, 0);
+  trunk.material = texMat(TEX.bark); g.add(trunk);
+  const leafMats = [texMat(TEX.leaf), texMat(TEX.leaf, 0xd8ffd0), texMat(TEX.leaf, 0xbfe8b8)];
+  [[1.08, 0, 2.45, 0], [0.78, 0.62, 1.95, 0.2], [0.72, -0.62, 2.05, -0.15], [0.6, 0.1, 3.05, -0.25]]
+    .forEach((p, i) => {
+      const b = ball(p[0] * s, 0xffffff, p[1] * s, p[2] * s, p[3] * s);
+      b.material = leafMats[i % leafMats.length];
+      b.scale.y = 0.88;
+      g.add(b);
+    });
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
 function makeOca() {
   const g = new THREE.Group();
-  g.add(cyl(1.5, 1.7, 1.5, 0xc9a06a, 0, 0.75, 0, 10));
-  g.add(cone(2.1, 1.7, 0x9c7434, 0, 2.3, 0));
-  g.add(box(0.62, 1.05, 0.1, 0x4a2e12, 0, 0.55, 1.62));
+  const wall = cyl(1.5, 1.7, 1.5, 0xffffff, 0, 0.75, 0, 12);
+  wall.material = texMat(TEX.ocaWall); g.add(wall);
+  const roof = cone(2.15, 1.85, 0xffffff, 0, 2.38, 0);
+  roof.material = texMat(TEX.thatch); g.add(roof);
+  const door = box(0.62, 1.05, 0.1, 0xffffff, 0, 0.55, 1.62);
+  door.material = texMat(TEX.plank, 0x9a6a42); g.add(door);
+  const postL = cyl(0.07, 0.07, 1.25, 0xffffff, -0.45, 0.62, 1.66);
+  postL.material = texMat(TEX.bark); g.add(postL);
+  const postR = postL.clone(); postR.position.x = 0.45; g.add(postR);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
 function spawnScenery(z) {
@@ -246,11 +478,16 @@ function spawnScenery(z) {
     else obj = makeTree(mata || r > 0.7);
     const dist = mata ? 5.4 + Math.random() * 2.4 : 6.4 + Math.random() * 7;
     obj.position.set(side * dist, 0, z + (Math.random() * 2 - 1));
-    obj.rotation.y = Math.random() * Math.PI * 2;
+    obj.userData.baseX = obj.position.x;
+    obj.userData.baseRotY = Math.random() * Math.PI * 2;
+    placeOnTrack(obj);
     scene.add(obj); scenery.push(obj);
     if (mata) { // mata fechada: segunda fileira colada
       const extra = makeTree(true);
       extra.position.set(side * (8.6 + Math.random() * 3), 0, z - 2);
+      extra.userData.baseX = extra.position.x;
+      extra.userData.baseRotY = Math.random() * Math.PI * 2;
+      placeOnTrack(extra);
       scene.add(extra); scenery.push(extra);
     }
   }
@@ -261,23 +498,40 @@ const OBSTACLES = ['log', 'rock', 'branch', 'fence', 'mud'];
 function makeObstacle(type) {
   const g = new THREE.Group();
   if (type === 'log') {
-    const log = cyl(0.42, 0.42, 2.1, 0x7a4a22, 0, 0.42, 0, 10);
-    log.rotation.z = Math.PI / 2; g.add(log);
-    const cap = cyl(0.43, 0.43, 0.06, 0xd9b380, -1.06, 0.42, 0, 10); cap.rotation.z = Math.PI / 2; g.add(cap);
-    const cap2 = cap.clone(); cap2.position.x = 1.06; g.add(cap2);
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 2.1, 12),
+      [texMat(TEX.bark), texMat(TEX.rings), texMat(TEX.rings)]);
+    log.rotation.z = Math.PI / 2; log.position.y = 0.42; g.add(log);
+    const branchStub = cyl(0.09, 0.13, 0.55, 0xffffff, 0.45, 0.85, 0.1);
+    branchStub.material = texMat(TEX.bark); branchStub.rotation.z = -0.5; g.add(branchStub);
+    const moss = ball(0.3, 0xffffff, -0.55, 0.78, 0.12);
+    moss.material = texMat(TEX.leaf); moss.scale.set(1.4, 0.4, 0.9); g.add(moss);
   } else if (type === 'rock') {
-    const r = ball(0.85, 0x8d9299, 0, 0.62, 0); r.scale.set(1.15, 0.85, 1); g.add(r);
-    const r2 = ball(0.5, 0x767c84, 0.55, 0.35, 0.3); g.add(r2);
+    const r = ball(0.85, 0xffffff, 0, 0.62, 0);
+    r.material = texMat(TEX.stone); r.scale.set(1.15, 0.85, 1); r.rotation.y = Math.random() * 3; g.add(r);
+    const r2 = ball(0.5, 0xffffff, 0.55, 0.35, 0.3);
+    r2.material = texMat(TEX.stone, 0xcfd4d9); g.add(r2);
+    const r3 = ball(0.34, 0xffffff, -0.62, 0.22, 0.42);
+    r3.material = texMat(TEX.stone, 0xb9bfc6); g.add(r3);
   } else if (type === 'branch') {
-    g.add(cyl(0.09, 0.11, 1.5, 0x6e4525, -1.05, 0.75, 0));
-    g.add(cyl(0.09, 0.11, 1.5, 0x6e4525, 1.05, 0.75, 0));
-    const bar = cyl(0.13, 0.13, 2.5, 0x7a4a22, 0, 1.45, 0, 8); bar.rotation.z = Math.PI / 2; g.add(bar);
-    g.add(ball(0.55, 0x2e7d32, -0.7, 1.75, 0)); g.add(ball(0.6, 0x43a047, 0.4, 1.85, 0));
-    g.add(ball(0.45, 0x388e3c, 1.0, 1.7, 0.1));
+    [-1.05, 1.05].forEach((x) => {
+      const post = cyl(0.09, 0.12, 1.5, 0xffffff, x, 0.75, 0);
+      post.material = texMat(TEX.bark); g.add(post);
+    });
+    const bar = cyl(0.13, 0.15, 2.5, 0xffffff, 0, 1.45, 0, 9);
+    bar.material = texMat(TEX.bark); bar.rotation.z = Math.PI / 2; g.add(bar);
+    [[0.58, -0.7, 1.78, 0], [0.64, 0.4, 1.88, 0], [0.48, 1.0, 1.72, 0.1]].forEach((p) => {
+      const b = ball(p[0], 0xffffff, p[1], p[2], p[3]);
+      b.material = texMat(TEX.leaf); g.add(b);
+    });
   } else if (type === 'fence') {
-    [-0.9, -0.3, 0.3, 0.9].forEach((x) => g.add(box(0.16, 1.05, 0.1, 0xa9743f, x, 0.52, 0)));
-    const rail = box(2.2, 0.14, 0.08, 0x8a5a2e, 0, 0.82, 0.04); g.add(rail);
-    const rail2 = box(2.2, 0.14, 0.08, 0x8a5a2e, 0, 0.35, 0.04); g.add(rail2);
+    [-0.9, -0.3, 0.3, 0.9].forEach((x, i) => {
+      const plank = box(0.2, 1.05 + (i % 2) * 0.12, 0.09, 0xffffff, x, 0.55, 0);
+      plank.material = texMat(TEX.plank); plank.rotation.z = (i - 1.5) * 0.03; g.add(plank);
+    });
+    [0.82, 0.35].forEach((y) => {
+      const rail = box(2.2, 0.15, 0.07, 0xffffff, 0, y, 0.05);
+      rail.material = texMat(TEX.plank, 0xd8b28a); g.add(rail);
+    });
   } else if (type === 'mud') {
     const puddle = new THREE.Mesh(new THREE.CircleGeometry(1.05, 18), mat(0x5d3d1e));
     puddle.rotation.x = -Math.PI / 2; puddle.position.y = 0.045; puddle.scale.set(1, 1.5, 1); g.add(puddle);
@@ -297,12 +551,15 @@ function makeObstacle(type) {
       g.add(ball(0.09, 0x3a2410, (Math.random() - 0.5) * 0.7, 0.72, (Math.random() - 0.5) * 1.3));
   }
   g.userData.type = type;
+  if (type !== 'mud') g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
 function spawnObstacle(type, lane, z) {
   const o = makeObstacle(type);
   o.position.set(LANES[lane], 0, z === undefined ? -92 : z);
   o.userData.lane = lane; o.userData.hit = false;
+  o.userData.baseX = LANES[lane]; o.userData.baseRotY = 0;
+  placeOnTrack(o);
   scene.add(o); obstacles.push(o);
   return o;
 }
@@ -311,7 +568,8 @@ function spawnSeedLine(lane, z, n) {
     const s = ball(0.24, 0xffc93c, LANES[lane], 0.85, z - i * 2.1);
     s.material = new THREE.MeshBasicMaterial({ color: 0xffc93c });
     const inner = ball(0.13, 0xc1121f, 0, 0, 0); inner.material = new THREE.MeshBasicMaterial({ color: 0xc1121f });
-    s.add(inner); s.userData.lane = lane;
+    s.add(inner); s.userData.lane = lane; s.userData.baseX = LANES[lane];
+    placeOnTrack(s);
     scene.add(s); seedsArr.push(s);
   }
 }
@@ -338,7 +596,9 @@ function startRun() {
   ensureAudio();
   state.running = true; state.over = false;
   state.distance = 0; state.time = 0; state.seeds = 0; state.lives = 3;
-  state.speed = 13; state.lane = 0; state.laneX = 0; state.y = 0; state.vy = 0;
+  state.speed = 12.5; state.boost = 0; state.speedMark = 0;
+  state.curve = 0; state.curveTarget = 0; state.curveDist = 0;
+  state.lane = 0; state.laneX = 0; state.y = 0; state.vy = 0;
   state.sliding = 0; state.invuln = 0; state.stumble = 0; state.zone = 'estrada'; state.zoneDist = 0;
   state.heroes = {}; state.villains = {};
   obstacles.splice(0).forEach((o) => scene.remove(o));
@@ -493,7 +753,7 @@ function applyGiftEffect(key) {
     case 'gg': state.seeds += 20; toast('🌰 +20 sementes!'); break;
     case 'other': state.seeds += 10; break;
     case 'candy_cane': state.shield = Math.max(state.shield, 7); toast('🍬 Escudo da bengala doce!'); break;
-    case 'perfume': state.speed += 3.5; state.invuln = Math.max(state.invuln, 2); toast('🌸 Fôlego extra!'); break;
+    case 'perfume': state.boost = 6; state.invuln = Math.max(state.invuln, 2); toast('🌸 Fôlego extra!'); break;
     case 'capybara': state.capy = 10; capyMesh.visible = true; toast('🦫 A capivara corre com você!'); break;
     case 'heart_me':
       if (state.lives < 3) { state.lives += 1; toast('🦦 A lontra trouxe uma vida!'); }
@@ -564,6 +824,7 @@ function shootArrow() {
   const shaft = cyl(0.03, 0.03, 1.1, 0x8a5a2e, 0, 0, 0, 6); shaft.rotation.x = Math.PI / 2; arrow.add(shaft);
   const tip = cone(0.09, 0.3, 0xd9d9d9, 0, 0, -0.68); tip.rotation.x = -Math.PI / 2; arrow.add(tip);
   arrow.position.set(state.laneX, 1.5 + state.y, -1);
+  arrow.userData.pos = arrow.position.clone();
   arrow.userData.target = target || null;
   scene.add(arrow); arrows.push(arrow);
   sfx.arrow();
@@ -571,8 +832,8 @@ function shootArrow() {
 
 // ------------------------------------------------------------- zonas
 const ZONES = {
-  estrada: { sky:new THREE.Color(0x8fd3f4), fog:[26, 92], ground:new THREE.Color(0x58a447), sun:1.15, hemi:0.95, label:'🌤️ Estrada da aldeia' },
-  mata:    { sky:new THREE.Color(0x2e5d43), fog:[13, 58], ground:new THREE.Color(0x2f6b35), sun:0.55, hemi:0.6, label:'🌳 Mata fechada!' }
+  estrada: { sky:new THREE.Color(0x8fd3f4), fog:[30, 100], ground:new THREE.Color(0xffffff), sun:1.35, hemi:0.95, label:'🌤️ Estrada da aldeia' },
+  mata:    { sky:new THREE.Color(0x2e5d43), fog:[14, 62], ground:new THREE.Color(0x8fae8c), sun:0.6, hemi:0.62, label:'🌳 Mata fechada!' }
 };
 function setZone(zone) {
   if (state.zone === zone) return;
@@ -613,13 +874,23 @@ function tick(now) {
     state.time += dt;
     const abducted = state.abducted > 0;
     if (!abducted) {
-      state.speed = Math.min(30, state.speed + dt * 0.16);
+      // rampa de velocidade: tranquilo no começo, rápido e tenso longe.
+      // 0m≈12,5 · 500m≈17 · 1km≈20 · 2km≈26 · 3,5km≈32 · teto 42
+      const targetSpeed = Math.min(42, 12.5 + 30 * (1 - Math.exp(-state.distance / 2900))) +
+        (state.boost > 0 ? 3.5 : 0);
+      const accel = targetSpeed > state.speed ? 0.85 : 2.6; // sobe firme, freia rápido no tropeço
+      state.speed += Math.max(-accel * dt, Math.min(accel * dt, targetSpeed - state.speed));
+      const mark = [500, 1000, 2000, 3500, 5500][state.speedMark];
+      if (mark && state.distance >= mark) {
+        state.speedMark += 1;
+        toast('⚡ ' + fmtDist(mark) + ' — a corrida acelerou!', 1800);
+      }
       state.distance += state.speed * dt * 0.62; // metros
       state.zoneDist += state.speed * dt * 0.62;
       if (state.zoneDist > 260) setZone(state.zone === 'estrada' ? 'mata' : 'estrada');
     }
     // timers de efeito
-    ['shield','magnet','capy','slippery','rain','dark','hurricane','dino','bow','invuln','stumble']
+    ['shield','magnet','capy','slippery','rain','dark','hurricane','dino','bow','invuln','stumble','boost']
       .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
     if (state.abducted > 0) {
       state.abducted -= dt;
@@ -643,9 +914,11 @@ function tick(now) {
     if (!abducted) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
-        spawnTimer = Math.max(0.62, 1.55 - state.speed * 0.028) * (0.8 + Math.random() * 0.5);
+        // espaçamento em metros: continua justo mesmo correndo muito
+        spawnTimer = (17 + Math.random() * 5) / state.speed;
         const lanesUsed = new Set();
-        const n = state.distance > 700 && Math.random() < 0.4 ? 2 : 1;
+        const doubleChance = state.distance > 1800 ? 0.55 : state.distance > 500 ? 0.38 : 0.12;
+        const n = Math.random() < doubleChance ? 2 : 1;
         for (let i = 0; i < n; i++) {
           let lane; do { lane = Math.floor(Math.random() * 3) - 1; } while (lanesUsed.has(lane));
           lanesUsed.add(lane);
@@ -658,9 +931,18 @@ function tick(now) {
     updateHUD();
   }
 
+  updateCurve(dt);
   const move = state.running && state.abducted <= 0 ? state.speed * dt : 0;
+  if (groundMesh) { bendGround(groundMesh); bendGround(roadMesh); }
+  for (const c of clouds) {
+    if (c.userData.drift) {
+      c.userData.baseX += c.userData.drift * dt;
+      if (c.userData.baseX > 70) c.userData.baseX = -70;
+    }
+    c.position.x = c.userData.baseX + curveOffset(c.position.z) * 0.55;
+  }
   // personagem
-  const laneSpeed = state.slippery > 0 ? 7 : 11;
+  const laneSpeed = (state.slippery > 0 ? 7 : 11) + Math.max(0, state.speed - 16) * 0.14;
   state.laneX += (LANES[state.lane + 1] - state.laneX) * Math.min(1, dt * laneSpeed);
   if (state.y > 0 || state.vy > 0) {
     state.y += state.vy * dt; state.vy -= 26 * dt;
@@ -672,15 +954,17 @@ function tick(now) {
   if (state.abducted > 0) { // sobe pro feixe, some com a nave, volta
     const p = 1 - state.abducted / 9;
     liftY = p < 0.25 ? (p / 0.25) * 4.6 : p > 0.8 ? ((1 - p) / 0.2) * 4.6 : 4.6;
-    shipMesh.position.set(state.laneX, 6.4 + Math.sin(t * 2) * 0.2, -2.5);
+    shipMesh.position.set(state.laneX + curveOffset(-2.5), 6.4 + Math.sin(t * 2) * 0.2, -2.5);
     runner.rotation.y += dt * 5;
-  } else runner.rotation.y = (LANES[state.lane + 1] - state.laneX) * -0.14;
+  } else runner.rotation.y = (LANES[state.lane + 1] - state.laneX) * -0.14 + curveYaw(-6);
   runner.position.set(state.laneX, state.y + bob + liftY, 0);
   const slideK = state.sliding > 0 ? 0.52 : 1;
   runnerSprite.scale.set(1, slideK, 1);
   runnerSprite.position.y = 1.22 * slideK;
+  // corpo inclina pra dentro da curva (e balança correndo)
+  const curveLean = state.curve * 0.24 * Math.min(1, state.speed / 24);
   runnerSprite.rotation.z = Math.sin(t * 11) * (state.running && state.y === 0 ? 0.045 : 0) +
-    (state.stumble > 0 ? Math.sin(t * 30) * 0.16 : 0);
+    (state.stumble > 0 ? Math.sin(t * 30) * 0.16 : 0) - curveLean;
   runner.visible = !(state.invuln > 0 && state.abducted <= 0 && Math.floor(t * 9) % 2 === 0);
   const shadow = runner.getObjectByName('shadow');
   if (shadow) { shadow.position.y = 0.03 - runner.position.y; const s = Math.max(0.4, 1 - state.y * 0.18); shadow.scale.set(s, s, 1); }
@@ -688,7 +972,8 @@ function tick(now) {
   // companheiros
   if (capyMesh.visible) {
     capyMesh.position.set(state.laneX + 1.7, Math.abs(Math.sin(t * 10)) * 0.12, 0.4);
-    capyMesh.rotation.y = Math.sin(t * 3) * 0.08;
+    capyMesh.rotation.y = Math.sin(t * 3) * 0.08 + curveYaw(-6);
+    capyMesh.rotation.z = -state.curve * 0.12;
   }
   if (dinoMesh.visible) dinoMesh.position.set(state.laneX * 0.7, Math.abs(Math.sin(t * 8)) * 0.16, 3.6);
 
@@ -698,20 +983,22 @@ function tick(now) {
   if (move > 0 && sceneryTimer <= 0) { sceneryTimer = 4.2; spawnScenery(-96); }
   for (let i = scenery.length - 1; i >= 0; i--) {
     scenery[i].position.z += move;
+    placeOnTrack(scenery[i]);
     if (scenery[i].position.z > 14) { scene.remove(scenery[i]); scenery.splice(i, 1); }
   }
   for (let i = obstacles.length - 1; i >= 0; i--) {
     const o = obstacles[i];
     o.position.z += move;
+    placeOnTrack(o);
     if (o.userData.type === 'animal') o.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.12;
     // capivara derruba o que estiver na frente
     if (state.capy > 0 && o.position.z > -7 && o.position.z < -2 &&
-        Math.abs(o.position.x - (state.laneX + 1.7)) < 2.6 && o.userData.type !== 'mud') {
+        Math.abs(o.userData.baseX - (state.laneX + 1.7)) < 2.6 && o.userData.type !== 'mud') {
       breakObstacle(o); toast('🦫 A capivara derrubou!', 1200); continue;
     }
     if (o.position.z > 7) { scene.remove(o); obstacles.splice(i, 1); continue; }
     if (state.running && !o.userData.hit && Math.abs(o.position.z) < 0.75 &&
-        Math.abs(o.position.x - state.laneX) < 0.95 && state.abducted <= 0) {
+        Math.abs(o.userData.baseX - state.laneX) < 0.95 && state.abducted <= 0) {
       const type = o.userData.type;
       const jumping = state.y > 0.75, sliding = state.sliding > 0;
       if (type === 'branch') { if (!sliding) { o.userData.hit = true; trip(o); } }
@@ -727,12 +1014,13 @@ function tick(now) {
   for (let i = seedsArr.length - 1; i >= 0; i--) {
     const s = seedsArr[i];
     s.position.z += move;
-    s.rotation.y += dt * 4;
+    s.userData.baseRotY = (s.userData.baseRotY || 0) + dt * 4; // gira seguindo a curva
     if (state.magnet > 0 && s.position.z > -14 && s.position.z < 2) {
-      s.position.x += (state.laneX - s.position.x) * dt * 6;
+      s.userData.baseX += (state.laneX - s.userData.baseX) * dt * 6;
       s.position.y += (1 + state.y - s.position.y) * dt * 6;
     }
-    if (state.running && Math.abs(s.position.z) < 0.9 && Math.abs(s.position.x - state.laneX) < 1 &&
+    placeOnTrack(s);
+    if (state.running && Math.abs(s.position.z) < 0.9 && Math.abs(s.userData.baseX - state.laneX) < 1 &&
         Math.abs(s.position.y - (0.9 + state.y)) < 1.25) {
       state.seeds += 1; sfx.seed(); updateHUD();
       scene.remove(s); seedsArr.splice(i, 1); continue;
@@ -741,14 +1029,18 @@ function tick(now) {
   }
   for (let i = arrows.length - 1; i >= 0; i--) {
     const a = arrows[i], target = a.userData.target;
+    const logical = a.userData.pos || a.position;
     if (target && obstacles.includes(target)) {
-      const dir = new THREE.Vector3().subVectors(target.position.clone().setY(0.8), a.position);
+      const goal = new THREE.Vector3(target.userData.baseX, 0.8, target.position.z);
+      const dir = new THREE.Vector3().subVectors(goal, logical);
       if (dir.length() < 1) { breakObstacle(target); scene.remove(a); arrows.splice(i, 1); toast('🏹 Acertou!', 1100); continue; }
-      a.position.add(dir.normalize().multiplyScalar(dt * 42));
-      a.lookAt(target.position.x, 0.8, target.position.z);
+      logical.add(dir.normalize().multiplyScalar(dt * 42));
+      a.position.set(logical.x + curveOffset(logical.z), logical.y, logical.z);
+      a.lookAt(goal.x + curveOffset(goal.z), 0.8, goal.z);
     } else {
-      a.position.z -= dt * 42;
-      if (a.position.z < -80) { scene.remove(a); arrows.splice(i, 1); }
+      logical.z -= dt * 42;
+      a.position.set(logical.x + curveOffset(logical.z), logical.y, logical.z);
+      if (logical.z < -80) { scene.remove(a); arrows.splice(i, 1); }
     }
   }
 
@@ -765,7 +1057,14 @@ function tick(now) {
   camera.position.x = state.laneX * 0.42 + (Math.random() - 0.5) * shake;
   camera.position.y += ((window.innerWidth < window.innerHeight ? 6.1 : 5.2) +
     (Math.random() - 0.5) * shake - camera.position.y) * 0.2;
-  camera.lookAt(state.laneX * 0.55, 1.35, -8);
+  camera.lookAt(state.laneX * 0.55 + curveOffset(-26) * 0.35, 1.35, -8);
+  camera.rotation.z += state.curve * 0.045; // câmera inclina de leve na curva
+  // campo de visão abre com a velocidade: sensação de correr muito
+  const targetFov = 62 + Math.max(0, Math.min(11, (state.speed - 12.5) * 0.38));
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 2.2);
+    camera.updateProjectionMatrix();
+  }
   renderer.render(scene, camera);
 }
 
