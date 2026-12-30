@@ -28,6 +28,26 @@ assert(game.includes('avatarHTML'), 'fotinha em círculo');
 assert(html.includes('three.min.js'), 'Three.js via CDN');
 assert(!html.includes('eutahw') && !html.includes('cortes_ptx13'), 'handles fora da tela');
 assert(serverSrc.includes("setStatus('online', 'AO VIVO')"), 'status só AO VIVO');
+// AO VIVO só com evidência real da sala, não só connect() resolver
+assert(serverSrc.includes('function noteLiveEvent') &&
+  serverSrc.includes('connectionEventAt') &&
+  serverSrc.includes('Conectou, confirmando se a live está no ar...') &&
+  serverSrc.includes('EVIDENCE_TIMEOUT_MS'),
+  'connect sem evento da sala não vira AO VIVO; reconecta no prazo');
+assert(serverSrc.includes('WebcastEvent.ROOM_USER') &&
+  serverSrc.includes('WebcastEvent.MEMBER') &&
+  serverSrc.includes('noteLiveEvent(gen)'),
+  'roomUser/chat/gift/member contam como evidência de sala viva');
+assert(serverSrc.includes('SILENCE_TIMEOUT_MS') &&
+  serverSrc.includes('silêncio longo sem evento da sala; reconectando') &&
+  serverSrc.includes('function forceReconnect'),
+  'online sem evento por muito tempo reconecta sozinho');
+assert(serverSrc.includes('Digitar o mesmo @ de novo força reconexão limpa') &&
+  serverSrc.includes('switchUsername(next);') &&
+  !serverSrc.includes('if (next !== username) switchUsername(next);'),
+  'mesmo @ digitado de novo força reconexão');
+assert(serverSrc.includes('lastEventSecondsAgo'),
+  '/health mostra há quanto tempo foi o último evento, sem conta/sala');
 // curvas, texturas e rampa de velocidade
 assert(game.includes('function curveOffset') && game.includes('function updateCurve'), 'curvas na pista');
 assert(game.includes('curveLean'), 'personagem inclina na curva');
@@ -370,6 +390,9 @@ async function main() {
   }
   assert(health && health.ok, '/health responde');
   assert(!JSON.stringify(health).includes('eutahw'), '/health não expõe a conta');
+  assert('lastEventSecondsAgo' in health && health.lastEventSecondsAgo === null,
+    '/health traz lastEventSecondsAgo (null sem evento, modo teste)');
+  assert(health.status.state !== 'online', 'modo teste não finge AO VIVO');
 
   const page = await (await fetch(base + '/')).text();
   assert(page.includes('Corrida na Aldeia'), 'página do jogo');
