@@ -99,6 +99,21 @@ levanta o corredor, leva ele de volta e solta na largada: distância,
 tempo, mangas e vidas recomeçam do zero, com a onça atrás de novo) ·
 Galáxia (noite escura).
 
+**Compartilhar a live = arara azul:** quem compartilha chama uma
+**arara azul com vermelho e verde** (modelo 3D leve de primitivas,
+asas batendo, rabo longo, bico curvo), com **plaquinha do nome e
+fotinha em círculo** de quem compartilhou. Ela entra voando, puxa o
+corredor pra cima e ele **voa por uns 7 segundos pegando mangas no
+céu** (trilha de mangas na altura do voo, troca de faixa continua
+valendo), **invencível** — os obstáculos passam embaixo. Depois desce
+suave e a corrida continua sem perder distância nem tempo.
+Compartilhou de novo voando (ou fora da corrida): entra na **fila** e
+a próxima arara só vem quando o voo anterior acaba. A mensagem aparece
+no mesmo quadradinho fosco ("fulano compartilhou a live!"), quem
+compartilha pontua como herói, e tem botão **Compartilhar** no painel
+de teste escondido pra testar sem live. O servidor repassa o evento
+`share` do TikTok com nome, avatar e uniqueId de quem compartilhou.
+
 **Caos da Mata:** medidor enche 3% por presente; em 100%, invasão de
 jacarés, depois onças pintadas, depois jiboias na pista.
 

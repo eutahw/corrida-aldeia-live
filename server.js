@@ -116,7 +116,8 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       try {
         const data = JSON.parse(body || '{}');
-        const ev = demoGiftEvent(data.gift, data.from, data.avatar);
+        const ev = data.share ? demoShareEvent(data.from, data.avatar)
+          : demoGiftEvent(data.gift, data.from, data.avatar);
         broadcast(ev);
         sendJson(res, 200, { ok: true, event: ev });
       } catch (e) {
@@ -171,6 +172,15 @@ const DEMO_COINS = {
   super_gg: 100, galaxy: 1000, perfume: 20,
   love_you: 1, heart_me: 1, other: 1
 };
+function demoShareEvent(from, avatar) {
+  return {
+    type: 'share',
+    demo: true,
+    from: String(from || 'Teste').slice(0, 40),
+    avatar: avatarOf({ profilePictureUrl: avatar }),
+    uniqueId: null
+  };
+}
 function demoGiftEvent(gift, from, avatar) {
   const key = DEMO_NAMES[gift] ? gift : giftKeyOf(gift);
   return {
@@ -193,7 +203,10 @@ wss.on('connection', (ws) => {
     let data;
     try { data = JSON.parse(raw); } catch (e) { return; }
     if (data.type === 'demo') {
-      broadcast(demoGiftEvent(data.gift, data.from, data.avatar));
+      broadcast(data.share ? demoShareEvent(data.from, data.avatar)
+        : demoGiftEvent(data.gift, data.from, data.avatar));
+    } else if (data.type === 'demoShare') {
+      broadcast(demoShareEvent(data.from, data.avatar));
     } else if (data.type === 'setUsername') {
       const next = cleanUsername(data.username);
       if (!next) {
@@ -338,7 +351,8 @@ async function connectTikTok() {
       avatar: avatarOf(data), uniqueId: uniqueIdOf(data) });
   });
   connection.on(WebcastEvent.SHARE, (data) => {
-    if (mine()) broadcast({ type: 'share', from: userNameOf(data) });
+    if (mine()) broadcast({ type: 'share', from: userNameOf(data),
+      avatar: avatarOf(data), uniqueId: uniqueIdOf(data) });
   });
   connection.on(WebcastEvent.ROOM_USER, (data) => {
     if (mine()) broadcast({ type: 'viewers', count: Number(data.viewerCount || data.total || 0) });
