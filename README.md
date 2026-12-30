@@ -17,6 +17,13 @@ ajudam ou atrapalham.
 - **Obstáculos da mata**: tronco e cerca (pular), pedra (pular/desviar),
   galho baixo (abaixar), poça de lama (escorrega e freia).
 - **3 vidas**: tropeçou, perde uma; acabou, fim da corrida.
+- **A onça persegue**: igual o guarda do Subway Surfers — no começo da
+  corrida ela aparece atrás rugindo e corre atrás por uns segundos antes
+  de ficar pra trás; a cada tropeço (perda de vida) ela volta a encostar,
+  ameaçadora; tropeçar de novo com ela ainda colada, ou acabar as vidas,
+  e ela alcança — bote final e fim de jogo com ela na tela. Modelo 3D de
+  primitivas com textura de rosetas desenhada em canvas, galopando e
+  inclinando nas curvas junto com o corredor.
 - **Distância, tempo e recorde**: cronômetro e metros/km na tela,
   recorde salvo no aparelho, sementes coletadas no caminho.
 - **Curvas na estrada**: a pista faz curvas suaves pra esquerda e pra
