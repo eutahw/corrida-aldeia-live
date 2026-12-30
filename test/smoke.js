@@ -61,6 +61,12 @@ assert(game.includes("state.rescue > 0 && key === 'heart_me'"), 'Heart Me salva 
 assert(game.includes('function rescueWithHeartMe') && game.includes('state.lives = 1'), 'resgate dá vida extra');
 assert(game.includes('function rescueExpired') && game.includes('catchByJaguar(); // bote final'), 'sem Heart Me, onça pega');
 assert(html.includes('Manda um Heart Me pra salvar!') && html.includes('rescue-count'), 'contagem do resgate na tela');
+// correções: obstáculo nas 3 faixas, sem aviso da onça no início, grama rolando
+assert(game.includes('LANES[lane + 1]') && !game.includes('LANES[lane]'),
+  'spawn usa LANES[lane + 1] (faixa direita recebe obstáculo/semente)');
+assert(!game.includes("toast('🐆 A onça tá atrás"), 'sem frase da onça no começo da corrida');
+assert(game.includes('TEX.grass.offset.y += move * 30 / 180'), 'grama rola junto com o cenário');
+assert(game.includes('TEX.road.offset.y += move * 22 / 180'), 'estrada rola na velocidade do mundo');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
