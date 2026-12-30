@@ -24,7 +24,7 @@ const GIFTS = {
   rose:         { name:'Rosa', coins:1, help:false, dur:5, img:'img/rose.png', desc:'macaco joga cascas de banana na pista', weight:15 },
   love_you:     { name:'Amo você', coins:1, help:false, dur:5, emoji:'💕', desc:'pista escorregadia por 5s', weight:10 },
   heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:8, emoji:'🫶', desc:'câmera em primeira pessoa por 8s', weight:25 },
-  mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:8, img:'img/mini_dino.png', desc:'dino persegue e faz tropeçar', weight:30 },
+  mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:8, img:'img/mini_dino.png', desc:'dino com nome/foto corre na frente comendo suas mangas por 8s', weight:30 },
   donut:        { name:'Donut', coins:30, help:false, dur:10, img:'img/donut.png', desc:'lama escorregadia na pista', weight:30 },
   mustache:     { name:'Chapéu e Bigode', coins:99, help:false, dur:12, img:'img/mustache.png', desc:'furacão empurra de faixa', weight:50 },
   super_gg:     { name:'Super GG', coins:100, help:false, dur:15, emoji:'🏹', desc:'arco e flecha: toque pra acertar obstáculos', weight:60 },
@@ -55,6 +55,8 @@ const state = {
   // compartilhar a live: arara azul puxa o corredor pra voar por 7s
   // pegando mangas no céu; compartilhou voando, espera na fila
   macaw:0, macawQueue:[], macawPerson:null,
+  // mini dino: corre na frente com plaquinha de quem mandou, comendo mangas
+  dinoPerson:null, dinoEaten:0,
   // mãos fazendo coração: câmera em primeira pessoa por 8s
   firstPerson:0
 };
@@ -133,6 +135,10 @@ const sfx = {
   },
   firstPerson:() => { // mergulho da câmera pros olhos do corredor
     noise(0.55, 0.07, 1600); tone(520, 0.5, 'sine', 0.07, 980);
+  },
+  chomp:() => { // dino mastigando manga: mordida + mastigada
+    noise(0.09, 0.12, 900); tone(300, 0.1, 'square', 0.06, 170);
+    noise(0.08, 0.09, 700, 0.13); tone(260, 0.09, 'square', 0.05, 150, 0.15);
   }
 };
 
@@ -140,6 +146,8 @@ const sfx = {
 let renderer, scene, camera, runner, runnerPose, capyMesh, dinoMesh, shipMesh, shipSprite;
 let monkeyMesh = null; const monkeyParts = {}; let monkeyAnim = null;
 let macawMesh = null; const macawParts = { wings: [], tail: [] };
+const dinoParts = { legs: [], arms: [], spikes: [] };
+let dinoX = 0, dinoZ = -6.5, dinoPhase = 0, dinoChew = 0;
 let flyK = 0, runnerLiftY = 0; // voo da arara: pose + altura do corredor
 let fpOverlay = null; const fpParts = { arms: [], feathers: [], mats: [] };
 let firstPersonK = 0; // 0 = câmera atrás dele, 1 = primeira pessoa (transição suave)
@@ -1028,13 +1036,86 @@ function buildCompanions() {
   monkeyShadow.rotation.x = -Math.PI / 2; monkeyShadow.position.y = -1.18;
   monkeyShadow.name = 'monkey-shadow'; monkeyMesh.add(monkeyShadow);
   monkeyMesh.visible = false; scene.add(monkeyMesh);
-  // mini dino perseguidor
+  // mini dino comilão: passa correndo na frente do corredor comendo
+  // as mangas da pista, com plaquinha do nome/foto de quem mandou
   dinoMesh = new THREE.Group();
-  const db = ball(0.55, 0x3fae5a, 0, 0.85, 0); db.scale.set(0.9, 1, 1.3); dinoMesh.add(db);
-  dinoMesh.add(box(0.6, 0.5, 0.85, 0x4cc06a, 0, 1.5, -0.55));
-  dinoMesh.add(cone(0.3, 1.3, 0x2f8a45, 0, 0.75, 0.95)).children;
-  dinoMesh.children[dinoMesh.children.length - 1].rotation.x = Math.PI / 2.4;
-  [[-0.3], [0.3]].forEach((p) => dinoMesh.add(cyl(0.14, 0.17, 0.8, 0x2f8a45, p[0], 0.4, 0.25)));
+  const dinoBody = new THREE.Group(); dinoParts.body = dinoBody; dinoMesh.add(dinoBody);
+  const dGreen = mat(0x3fae5a), dLight = mat(0x6fce7e), dDark = mat(0x2f8a45),
+    dBelly = mat(0xf3e5b8), dSpike = mat(0xffd166);
+  const db = ball(0.56, 0x3fae5a, 0, 0.88, 0.05); db.material = dGreen;
+  db.scale.set(0.88, 0.98, 1.35); dinoBody.add(db);
+  const dBel = ball(0.42, 0xf3e5b8, 0, 0.66, -0.18); dBel.material = dBelly;
+  dBel.scale.set(0.72, 0.78, 1.05); dinoBody.add(dBel); // barriguinha clara
+  // cabeça grande virada pra frente da pista (-z), boca que mastiga
+  const dHead = new THREE.Group(); dHead.position.set(0, 1.42, -0.72);
+  dinoParts.head = dHead; dinoBody.add(dHead);
+  const dSkull = ball(0.42, 0x6fce7e, 0, 0.08, 0.02); dSkull.material = dLight;
+  dSkull.scale.set(0.92, 0.9, 1.05); dHead.add(dSkull);
+  const dSnout = ball(0.3, 0x6fce7e, 0, -0.06, -0.42); dSnout.material = dLight;
+  dSnout.scale.set(0.95, 0.66, 1.15); dHead.add(dSnout); // focinho
+  [-1, 1].forEach((sd) => { // olhos esbugalhados + narina
+    const eyeW = ball(0.13, 0xffffff, sd * 0.24, 0.34, -0.22); dHead.add(eyeW);
+    dHead.add(ball(0.062, 0x140b04, sd * 0.27, 0.36, -0.33));
+    dHead.add(ball(0.035, 0x1e6b2e, sd * 0.13, 0.04, -0.72));
+  });
+  const dJaw = new THREE.Group(); dJaw.position.set(0, -0.24, -0.08);
+  dinoParts.jaw = dJaw; dHead.add(dJaw);
+  const jawMesh = ball(0.28, 0x3fae5a, 0, -0.06, -0.34); jawMesh.material = dGreen;
+  jawMesh.scale.set(0.9, 0.45, 1.2); dJaw.add(jawMesh);
+  const tongue = ball(0.16, 0xe63946, 0, 0.02, -0.42);
+  tongue.scale.set(0.8, 0.3, 1.2); dJaw.add(tongue);
+  for (let i = -2; i <= 2; i++) { // dentinhos de cima e de baixo
+    const tooth = cone(0.04, 0.15, 0xffffff, i * 0.13, -0.26, -0.62);
+    tooth.rotation.x = Math.PI; dHead.add(tooth);
+    const toothLow = cone(0.035, 0.12, 0xffffff, i * 0.12, 0.06, -0.6);
+    dJaw.add(toothLow);
+  }
+  // espinhos amarelos nas costas, da cabeça até o rabo
+  [[0, 1.86, -0.55, 0.3], [0, 1.58, -0.18, 0.36], [0, 1.5, 0.24, 0.38],
+   [0, 1.36, 0.62, 0.32], [0, 1.14, 0.95, 0.26]].forEach(([x, y, z, h]) => {
+    const spike = cone(0.13, h, 0xffd166, x, y, z); spike.material = dSpike;
+    spike.rotation.x = 0.35; dinoBody.add(spike); dinoParts.spikes.push(spike);
+  });
+  // bracinhos curtos balançando
+  [-1, 1].forEach((sd) => {
+    const arm = new THREE.Group(); arm.position.set(sd * 0.44, 1.08, -0.42);
+    dinoBody.add(arm); dinoParts.arms.push({ pivot: arm, side: sd });
+    const upper = cyl(0.09, 0.075, 0.44, 0x3fae5a, sd * 0.05, -0.2, -0.04);
+    upper.material = dGreen; upper.rotation.z = sd * 0.25; arm.add(upper);
+    const hand = ball(0.11, 0x6fce7e, sd * 0.12, -0.44, -0.1);
+    hand.material = dLight; hand.scale.set(0.85, 0.7, 1.25); arm.add(hand);
+  });
+  // pernas fortes correndo, com pezão e garra
+  [-1, 1].forEach((sd) => {
+    const leg = new THREE.Group(); leg.position.set(sd * 0.3, 0.62, 0.22);
+    dinoBody.add(leg); dinoParts.legs.push({ pivot: leg, side: sd });
+    const thigh = ball(0.26, 0x3fae5a, 0, -0.18, 0.02); thigh.material = dGreen;
+    thigh.scale.set(0.75, 1.15, 1.05); leg.add(thigh);
+    const shin = cyl(0.11, 0.09, 0.5, 0x2f8a45, 0, -0.48, -0.02);
+    shin.material = dDark; leg.add(shin);
+    const foot = ball(0.16, 0x6fce7e, 0, -0.72, -0.16); foot.material = dLight;
+    foot.scale.set(0.95, 0.45, 1.7); leg.add(foot);
+    for (let i = -1; i <= 1; i++) {
+      const claw = cone(0.04, 0.16, 0xffffff, i * 0.11, -0.74, -0.42);
+      claw.rotation.x = -Math.PI / 2; leg.add(claw);
+    }
+  });
+  // rabo comprido balançando atrás
+  const dTail = new THREE.Group(); dTail.position.set(0, 0.92, 0.72);
+  dinoParts.tail = dTail; dinoBody.add(dTail);
+  const tailMesh = cone(0.3, 1.7, 0x2f8a45, 0, -0.08, 0.78); tailMesh.material = dDark;
+  tailMesh.rotation.x = Math.PI / 2 + 0.18; dTail.add(tailMesh);
+  const tailTip = cone(0.12, 0.5, 0xffd166, 0, -0.24, 1.62); tailTip.material = dSpike;
+  tailTip.rotation.x = Math.PI / 2 + 0.18; dTail.add(tailTip);
+  // plaquinha com nome (e fotinha em círculo) de quem mandou o dino:
+  // sprite sempre de frente pra câmera, por cima dele
+  Object.assign(dinoParts, makeNameTag(2.75));
+  dinoMesh.add(dinoParts.tag);
+  dinoMesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  const dinoShadow = new THREE.Mesh(new THREE.CircleGeometry(0.72, 18),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24 }));
+  dinoShadow.rotation.x = -Math.PI / 2; dinoShadow.position.y = 0.03;
+  dinoShadow.name = 'dino-shadow'; dinoMesh.add(dinoShadow);
   dinoMesh.visible = false; scene.add(dinoMesh);
   // nave do corgi: leva o corredor de volta pra largada (imagem da pesca)
   shipMesh = new THREE.Group();
@@ -1114,24 +1195,27 @@ function buildCompanions() {
   });
   // plaquinha com nome (e fotinha em círculo) de quem compartilhou:
   // sprite sempre de frente pra câmera, por cima da arara
-  const tagCanvas = document.createElement('canvas');
-  tagCanvas.width = 512; tagCanvas.height = 128;
-  macawParts.tagCanvas = tagCanvas;
-  macawParts.tagTex = new THREE.CanvasTexture(tagCanvas);
-  if ('colorSpace' in macawParts.tagTex) macawParts.tagTex.colorSpace = THREE.SRGBColorSpace;
-  const tag = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: macawParts.tagTex, transparent: true, depthWrite: false
-  }));
-  tag.scale.set(3.4, 0.85, 1); tag.position.set(0, 1.25, 0); tag.renderOrder = 5;
-  macawParts.tag = tag; macawMesh.add(tag);
+  Object.assign(macawParts, makeNameTag(1.25));
+  macawMesh.add(macawParts.tag);
   macawMesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   macawMesh.visible = false; scene.add(macawMesh);
 }
-// Desenha a plaquinha da arara: fundo fosco, fotinha em círculo (ou a
-// inicial do nome) e o nome de quem compartilhou bem visível.
-function drawMacawTag(person) {
-  if (!macawParts.tagCanvas) return;
-  const cv = macawParts.tagCanvas, cx = cv.getContext('2d');
+// Plaquinha com nome e fotinha em círculo (arara do compartilhar e
+// dino comilão): sprite sempre de frente pra câmera, por cima do bicho.
+function makeNameTag(y) {
+  const tagCanvas = document.createElement('canvas');
+  tagCanvas.width = 512; tagCanvas.height = 128;
+  const tagTex = new THREE.CanvasTexture(tagCanvas);
+  if ('colorSpace' in tagTex) tagTex.colorSpace = THREE.SRGBColorSpace;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tagTex, transparent: true, depthWrite: false
+  }));
+  tag.scale.set(3.4, 0.85, 1); tag.position.set(0, y, 0); tag.renderOrder = 5;
+  return { tagCanvas, tagTex, tag };
+}
+function drawNameTag(parts, person, subtitle, fallbackColor, stillCurrent) {
+  if (!parts.tagCanvas) return;
+  const cv = parts.tagCanvas, cx = cv.getContext('2d');
   const name = String((person && person.from) || 'Visitante').slice(0, 22);
   const paint = (img) => {
     cx.clearRect(0, 0, cv.width, cv.height);
@@ -1145,7 +1229,7 @@ function drawMacawTag(person) {
     cx.beginPath(); cx.arc(64, 64, 42, 0, 7); cx.clip();
     if (img) cx.drawImage(img, 22, 22, 84, 84);
     else {
-      cx.fillStyle = '#1464d2'; cx.fillRect(22, 22, 84, 84);
+      cx.fillStyle = fallbackColor; cx.fillRect(22, 22, 84, 84);
       cx.fillStyle = '#fff'; cx.font = 'bold 52px system-ui, sans-serif';
       cx.textAlign = 'center'; cx.textBaseline = 'middle';
       cx.fillText(name.trim().charAt(0).toUpperCase() || '?', 64, 68);
@@ -1157,17 +1241,28 @@ function drawMacawTag(person) {
     cx.font = 'bold 44px system-ui, sans-serif';
     cx.fillText(name, 124, 50, cv.width - 140);
     cx.font = '600 30px system-ui, sans-serif'; cx.fillStyle = '#ffd166';
-    cx.fillText('compartilhou a live! 🦜', 124, 92, cv.width - 140);
-    macawParts.tagTex.needsUpdate = true;
+    cx.fillText(subtitle, 124, 92, cv.width - 140);
+    parts.tagTex.needsUpdate = true;
   };
   paint(null); // já aparece com a inicial; a foto entra quando carregar
   const url = person && person.avatar;
   if (url && /^https:\/\//i.test(url)) {
     const img = new Image();
     img.crossOrigin = 'anonymous'; // sem CORS a foto não entra (canvas protegido)
-    img.onload = () => { if (state.macawPerson === person) paint(img); };
+    img.onload = () => { if (stillCurrent()) paint(img); };
     img.src = url;
   }
+}
+// Desenha a plaquinha da arara: fundo fosco, fotinha em círculo (ou a
+// inicial do nome) e o nome de quem compartilhou bem visível.
+function drawMacawTag(person) {
+  drawNameTag(macawParts, person, 'compartilhou a live! 🦜', '#1464d2',
+    () => state.macawPerson === person);
+}
+// Plaquinha do dino: nome e fotinha de quem mandou o Mini Dino.
+function drawDinoTag(person) {
+  drawNameTag(dinoParts, person, 'tá comendo suas mangas! 🦖', '#2f8a45',
+    () => state.dinoPerson === person);
 }
 
 // ------------------------------------------------------------- onça
@@ -1591,6 +1686,98 @@ function spawnSkyMangoes() { // trilha de mangas no céu pro voo da arara
   });
 }
 
+// ------------------------------------------------------------- mini dino
+// Mini Dino: o dinossauro aparece com a plaquinha do nome/foto de quem
+// mandou, passa correndo pelo corredor, fica NA FRENTE dele por 8s
+// caçando as mangas da pista e comendo uma por uma (mastigando), depois
+// acelera e some. As mangas que ele come o corredor perde.
+function startDino(person) {
+  state.dino = 8; state.dinoPerson = person; state.dinoEaten = 0;
+  dinoX = state.laneX - 3.4; dinoZ = 5.2; dinoChew = 0; // entra por trás, ultrapassando
+  if (dinoMesh) dinoMesh.visible = true;
+  drawDinoTag(person);
+  // garante manga na pista pra ele caçar (e pra você disputar com ele)
+  const laneA = Math.floor(Math.random() * 3) - 1;
+  spawnMangoLine(laneA, -36, 6);
+  spawnMangoLine(laneA === 1 ? -1 : laneA + 1, -64, 6);
+  sfx.roar();
+  toast('🦖 O dino de ' + person.from + ' tá comendo suas mangas!', 2800);
+}
+function cancelDino() {
+  state.dino = 0; state.dinoPerson = null; dinoChew = 0;
+  if (dinoMesh) dinoMesh.visible = false;
+}
+function updateDino(dt, t) {
+  if (!dinoMesh) return;
+  const active = state.dino > 0 && state.running;
+  dinoMesh.visible = active;
+  if (!active) return;
+  const at = 8 - state.dino;
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const frozen = state.rescue > 0 || state.caught; // relógio do efeito congela
+  // caça a manga do chão mais perto dele: troca de faixa pra alinhar e comer
+  let target = null;
+  for (const m of seedsArr) {
+    if (m.userData.sky) continue; // manga do céu é do voo da arara
+    if (m.position.z < -46 || m.position.z > dinoZ + 1.2) continue;
+    if (!target || m.position.z > target.position.z) target = m;
+  }
+  const wantX = target ? target.userData.baseX
+    : LANES[Math.floor(t / 1.7) % 3]; // sem manga à vista: passeia pelas faixas
+  if (!frozen) {
+    const dx = wantX - dinoX;
+    dinoX += Math.max(-dt * 4.2, Math.min(dt * 4.2, dx)); // corre de faixa em faixa
+    dinoPhase += dt * (9 + state.speed * 0.3);
+    if (dinoChew > 0) dinoChew -= dt;
+    // come as mangas que alcança na frente do corredor: somem da pista
+    if (at > 0.9 && at < 7.2) {
+      for (let i = seedsArr.length - 1; i >= 0; i--) {
+        const m = seedsArr[i];
+        if (m.userData.sky) continue;
+        if (Math.abs(m.position.z - dinoZ) < 1.05 &&
+            Math.abs(m.userData.baseX - dinoX) < 1.05) {
+          scene.remove(m); seedsArr.splice(i, 1);
+          state.dinoEaten += 1; dinoChew = 0.5; sfx.chomp();
+        }
+      }
+    }
+  }
+  // entra ultrapassando por trás, corre na frente e sai acelerando
+  const enterK = smooth(0, 1.15, at), exitK = smooth(7.1, 8, at);
+  let x = lerp(state.laneX - 3.4, dinoX, enterK);
+  let z = lerp(5.2, -6.5, enterK);
+  x = lerp(x, dinoX + 3.6, exitK); z = lerp(z, -21, exitK);
+  dinoZ = z;
+  const bob = Math.abs(Math.sin(dinoPhase)) * 0.13;
+  dinoMesh.position.set(x + curveOffset(z), bob, z);
+  dinoMesh.rotation.y = curveYaw(z) + (wantX - dinoX) * -0.1;
+  dinoMesh.rotation.z = Math.sin(dinoPhase) * 0.035 - state.curve * 0.12;
+  // pernas e bracinhos correndo, rabo balançando
+  dinoParts.legs.forEach((l) => {
+    l.pivot.rotation.x = Math.sin(dinoPhase + (l.side > 0 ? Math.PI : 0)) * 0.85;
+  });
+  dinoParts.arms.forEach((a) => {
+    a.pivot.rotation.x = Math.sin(dinoPhase + (a.side > 0 ? 0 : Math.PI)) * 0.7 - 0.25;
+  });
+  if (dinoParts.tail) dinoParts.tail.rotation.y = Math.sin(dinoPhase * 0.55) * 0.3;
+  if (dinoParts.body) {
+    dinoParts.body.position.y = bob * 0.55;
+    dinoParts.body.rotation.x = Math.sin(dinoPhase) * 0.04 + exitK * -0.12;
+  }
+  // cabeça abaixa pra manga e a boca mastiga quando come
+  const chewK = dinoChew > 0 ? Math.min(1, dinoChew / 0.18) : 0;
+  if (dinoParts.head) {
+    dinoParts.head.rotation.x = 0.14 + chewK * 0.3 + Math.sin(dinoPhase * 0.5) * 0.05;
+    dinoParts.head.rotation.y = Math.max(-0.4, Math.min(0.4, (wantX - dinoX) * 0.22));
+  }
+  if (dinoParts.jaw)
+    dinoParts.jaw.rotation.x = chewK > 0
+      ? Math.abs(Math.sin(t * 22)) * 0.5 * chewK // mastigando
+      : 0.1 + Math.sin(dinoPhase * 0.5) * 0.05; // boca entreaberta correndo
+}
+
 // ------------------------------------------------------------- compartilhar
 // Quem compartilha a live chama a arara: ela entra voando com a
 // plaquinha do nome, puxa o corredor pra cima e ele voa uns 7s
@@ -1753,6 +1940,7 @@ function startRun() {
   state.corgiReturn = 0; state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = false;
   cancelMonkeyThrow();
+  cancelDino();
   state.firstPerson = 0; firstPersonK = 0; // começa sempre atrás dele
   cancelMacawFlight(); // voo anterior não continua; a fila espera a nova corrida
   state.rescue = 0; els.rescue.classList.add('hidden');
@@ -1774,6 +1962,7 @@ function startRun() {
 // volta a perseguir atrás. Fila/efeitos da live e herói x vilão continuam.
 function startCorgiReturn() {
   cancelMonkeyThrow();
+  cancelDino(); // a nave leva o corredor: o dino fica pra trás
   state.firstPerson = 0; // a nave pega ele: câmera volta pra trás dele
   cancelMacawFlight(); // a nave pega ele: a arara solta e vai embora
   state.corgiReturn = GIFTS.piranhas.dur;
@@ -1821,6 +2010,7 @@ function finishCorgiReturn() {
 }
 function endRun(caughtByJaguar) {
   cancelMonkeyThrow();
+  cancelDino();
   state.firstPerson = 0; // sai da primeira pessoa com transição suave
   cancelMacawFlight();
   state.running = false; state.over = true;
@@ -2050,10 +2240,10 @@ function activateGift(item) {
   state.active.push(entry);
   score(g.help ? state.heroes : state.villains, item, g.weight);
   sfx.gift(g.help);
-  applyGiftEffect(item.key);
+  applyGiftEffect(item.key, item);
   renderEffects();
 }
-function applyGiftEffect(key) {
+function applyGiftEffect(key, item) {
   switch (key) {
     case 'gg': state.seeds += 20; toast('🥭 +20 mangas!'); break;
     case 'other': state.seeds += 10; break;
@@ -2071,7 +2261,7 @@ function applyGiftEffect(key) {
     case 'heart_hands':
       state.firstPerson = 8; sfx.firstPerson();
       toast('🫶 Câmera em primeira pessoa por 8s!', 2600); break;
-    case 'mini_dino': state.dino = 8; dinoMesh.visible = true; sfx.roar(); toast('🦖 O dino tá atrás de você!'); break;
+    case 'mini_dino': startDino(item); break; // dino na frente comendo as mangas
     case 'donut':
       for (let i = 0; i < 4; i++) spawnObstacle('mud', Math.floor(Math.random() * 3) - 1, -50 - i * 13);
       toast('🍩 Lama na pista!'); break;
@@ -2245,7 +2435,7 @@ function tick(now) {
       }
       if (state.corgiReturn <= 0) finishCorgiReturn();
     }
-    if (state.dino <= 0) dinoMesh.visible = false;
+    if (state.dino <= 0 && state.dinoPerson) cancelDino(); // acabou os 8s: ele some
     // onça fica pra trás com o tempo (pausa se a nave do corgi levou ele)
     if (state.jaguar > 0 && !returning && !state.caught && state.rescue <= 0) {
       state.jaguar -= dt;
@@ -2261,8 +2451,6 @@ function tick(now) {
     }
     // furacão empurra de faixa
     if (state.hurricane > 0 && !state.caught && state.rescue <= 0 && state.macaw <= 0 && Math.random() < dt * 0.55) moveLane(Math.random() < 0.5 ? -1 : 1);
-    // dino morde de vez em quando
-    if (state.dino > 0 && !state.caught && state.rescue <= 0 && state.macaw <= 0 && Math.random() < dt * 0.22 && state.y <= 0.01) trip(null);
     // spawn
     if (!returning && !state.caught && state.rescue <= 0) {
       spawnTimer -= dt;
@@ -2429,7 +2617,7 @@ function tick(now) {
     const capyShadow = capyMesh.getObjectByName('capy-shadow');
     if (capyShadow) capyShadow.position.y = 0.03 - capyMesh.position.y;
   }
-  if (dinoMesh.visible) dinoMesh.position.set(state.laneX * 0.7, Math.abs(Math.sin(t * 8)) * 0.16, 3.6);
+  updateDino(dt, t); // dino comilão correndo na frente, plaquinha de quem mandou
   updateJaguar(dt, t);
   updateMonkey(dt, t); // macaco da rosa jogando as cascas
   updateMacaw(dt, t); // arara do compartilhar voando com ele
