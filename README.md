@@ -42,8 +42,13 @@ ajudam ou atrapalham.
 - **Texturas desenhadas por código** (canvas, sem arquivo pesado):
   estrada de terra com trilhas, pedrinhas e rachaduras; grama com
   fiozinhos e florzinhas; casca e anéis nos troncos; pedra com musgo;
-  folhas e frutinhas nas árvores; palha e grafismo nas ocas; céu com
-  nuvens, luz do sol e sombras suaves.
+  folhas e frutinhas nas árvores; palha e grafismo nas ocas; luz do
+  sol e sombras suaves.
+- **Nuvens em parallax**: vêm contra o jogador acompanhando o cenário,
+  em três camadas — longe passam devagar, perto passam rápido por cima
+  e dos lados, dando dimensão de movimento. Entram e saem com fade e
+  reciclam lá no fundo (14 planos com a mesma textura, sem pesar); na
+  mata fechada elas escurecem junto com o céu.
 
 ## Personagem (imagem substituível)
 
@@ -73,11 +78,11 @@ descem pra baixo do banner de presente quando os dois aparecem juntos.
 **Ajudam:** GG (+20 sementes) · Bengala Doce (escudo 7s) · Perfume
 (fôlego/velocidade) · Capivara (**ele monta na capivara por 10s**:
 galopando com ele em cima, ela derruba tudo na faixa e protege do
-tropeço) · Heart Me (lontra traz vida extra + ímã de sementes; na
-janela de resgate, salva a corrida).
+tropeço) · Heart Me (lontra traz vida extra + ímã de sementes por 5s;
+na janela de resgate de 10s, salva a corrida).
 
 **Atrapalham:** Rosa (macaco joga cascas de banana) · Amo você (pista
-escorregadia) · Mãos fazendo coração (pássaros tampam a visão) · Mini
+escorregadia por 5s) · Mãos fazendo coração (pássaros tampam a visão) · Mini
 Dino (persegue e faz tropeçar) · Donut (lama na pista) · Chapéu e
 Bigode (furacão empurra de faixa) · Super GG (arco e flecha: toque pra
 acertar obstáculos) · Coqueiro (terremoto: a tela treme por 15s, difícil de desviar) · Corgi (a nave
