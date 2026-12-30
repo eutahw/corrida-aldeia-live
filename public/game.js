@@ -51,8 +51,12 @@ const state = {
   jaguar:0, jaguarDur:0, jaguarThreat:false, jaguarRoar:0,
   caught:false, jaguarCatch:0, lastTripAt:-99,
   // resgate: vidas acabaram -> 10s de espera por um Heart Me da live
-  rescue:0
+  rescue:0,
+  // compartilhar a live: arara azul puxa o corredor pra voar por 7s
+  // pegando mangas no céu; compartilhou voando, espera na fila
+  macaw:0, macawQueue:[], macawPerson:null
 };
+const MACAW_DUR = 7; // segundos de voo da arara do compartilhar
 const LANES = [-2.2, 0, 2.2];
 let ws = null;
 
@@ -120,12 +124,18 @@ const sfx = {
   monkey:() => { // tagarelice do macaco da rosa
     [880, 1170, 930, 1320].forEach((f, i) => tone(f, 0.09, 'square', 0.055, f * 0.72, i * 0.09));
   },
-  throwBanana:() => noise(0.22, 0.07, 1800)
+  throwBanana:() => noise(0.22, 0.07, 1800),
+  macaw:() => { // gritinho de arara: áspero, subindo e descendo
+    tone(1450, 0.22, 'sawtooth', 0.07, 2100); tone(1900, 0.28, 'sawtooth', 0.06, 1100, 0.16);
+    noise(0.3, 0.045, 3200);
+  }
 };
 
 // ------------------------------------------------------------- three.js
 let renderer, scene, camera, runner, runnerPose, capyMesh, dinoMesh, shipMesh, shipSprite;
 let monkeyMesh = null; const monkeyParts = {}; let monkeyAnim = null;
+let macawMesh = null; const macawParts = { wings: [], tail: [] };
+let flyK = 0, runnerLiftY = 0; // voo da arara: pose + altura do corredor
 const runnerParts = {}; const capyParts = { legs: [] };
 let runPhase = 0, capyPhase = 0, runAmp = 0, airK = 0, slideK = 0, mountK = 0, lastCapyToast = -9;
 let jaguarMesh = null; const jaguarParts = { legs: [] };
@@ -926,6 +936,127 @@ function buildCompanions() {
     new THREE.MeshBasicMaterial({ color: 0x8ff7ff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
   beam.position.y = -4.6; beam.name = 'beam'; shipMesh.add(beam);
   shipMesh.visible = false; scene.add(shipMesh);
+
+  // arara do compartilhar: azul com vermelho e verde, asas batendo,
+  // rabo longo e plaquinha com nome/fotinha de quem compartilhou.
+  // Ela puxa o corredor pra cima e ele voa pegando mangas no céu.
+  macawMesh = new THREE.Group();
+  const macawBody = new THREE.Group(); macawParts.body = macawBody; macawMesh.add(macawBody);
+  const blue = mat(0x1464d2), blueLight = mat(0x2f9be8), red = mat(0xe63946),
+    green = mat(0x2fbf71), cream = mat(0xfff3d6), beakMat = mat(0x3a3f4a);
+  const aBody = ball(0.42, 0x1464d2, 0, 0, 0.1); aBody.material = blue;
+  aBody.scale.set(0.82, 0.78, 1.55); macawBody.add(aBody);
+  const aChest = ball(0.34, 0xe63946, 0, -0.14, -0.38); aChest.material = red;
+  aChest.scale.set(0.78, 0.72, 1.05); macawBody.add(aChest); // peito vermelho
+  const aHead = new THREE.Group(); aHead.position.set(0, 0.3, -0.72);
+  macawParts.head = aHead; macawBody.add(aHead);
+  const aSkull = ball(0.3, 0x2f9be8, 0, 0, 0); aSkull.material = blueLight;
+  aSkull.scale.set(0.92, 0.95, 1.05); aHead.add(aSkull);
+  [-1, 1].forEach((sd) => { // bochecha clarinha + olho
+    const cheek = ball(0.17, 0xfff3d6, sd * 0.2, -0.04, -0.16); cheek.material = cream;
+    cheek.scale.set(0.55, 0.9, 0.95); aHead.add(cheek);
+    aHead.add(ball(0.05, 0x140b04, sd * 0.24, 0.08, -0.2));
+  });
+  // bico curvo de arara: parte de cima em gancho + parte de baixo
+  const beakTop = cone(0.17, 0.52, 0x3a3f4a, 0, -0.08, -0.42);
+  beakTop.material = beakMat; beakTop.rotation.x = -Math.PI / 2 + 0.55; aHead.add(beakTop);
+  const beakHook = cone(0.1, 0.34, 0x3a3f4a, 0, -0.3, -0.52);
+  beakHook.material = beakMat; beakHook.rotation.x = Math.PI - 0.25; aHead.add(beakHook);
+  const beakLow = cone(0.12, 0.3, 0x565d6b, 0, -0.3, -0.34);
+  beakLow.rotation.x = -Math.PI / 2 + 0.25; aHead.add(beakLow);
+  const crest = cone(0.14, 0.42, 0xe63946, 0, 0.38, 0.08); crest.material = red;
+  crest.rotation.x = 0.7; aHead.add(crest); // topetinho vermelho
+  // asas: pivô no ombro, penas em camadas azul/vermelho/verde
+  [-1, 1].forEach((sd) => {
+    const wing = new THREE.Group(); wing.position.set(sd * 0.3, 0.18, -0.12);
+    macawBody.add(wing); macawParts.wings.push({ pivot: wing, side: sd });
+    const feather = (len, wid, color, x, z, rz, ry) => {
+      const f = ball(0.5, color, x, 0, z);
+      f.material = color === 0x1464d2 ? blue : color === 0xe63946 ? red : green;
+      f.scale.set(len, 0.09, wid); f.rotation.z = rz; f.rotation.y = ry;
+      wing.add(f); return f;
+    };
+    feather(1.5, 0.62, 0x1464d2, sd * 0.78, 0.02, sd * -0.06, sd * -0.1); // asa azul
+    feather(1.15, 0.5, 0xe63946, sd * 0.66, 0.16, sd * -0.03, sd * -0.16); // faixa vermelha
+    feather(0.82, 0.4, 0x2fbf71, sd * 0.5, 0.28, 0, sd * -0.22); // faixa verde
+    feather(0.9, 0.3, 0x1464d2, sd * 1.35, 0.3, sd * 0.1, sd * -0.42); // ponta da asa
+  });
+  // rabo longo de arara: penas compridas azul no meio, vermelha e verde dos lados
+  [[0, 0x1464d2, 1.9, 0], [-0.16, 0xe63946, 1.55, 0.16], [0.16, 0x2fbf71, 1.55, -0.16],
+   [-0.3, 0x2f9be8, 1.25, 0.3], [0.3, 0x1464d2, 1.25, -0.3]].forEach(([x, color, len, ry]) => {
+    const pivot = new THREE.Group(); pivot.position.set(x, -0.02, 0.62); macawBody.add(pivot);
+    const f = ball(0.5, color, 0, -0.06, len / 2);
+    f.material = color === 0xe63946 ? red : color === 0x2fbf71 ? green : blue;
+    f.scale.set(0.2, 0.07, len); pivot.add(f);
+    pivot.rotation.y = ry; pivot.rotation.x = 0.12;
+    macawParts.tail.push(pivot);
+  });
+  // pezinhos/garras pra baixo, onde o corredor segura
+  [-1, 1].forEach((sd) => {
+    const leg = cyl(0.05, 0.045, 0.42, 0x8a8f9a, sd * 0.18, -0.48, -0.05, 6);
+    macawBody.add(leg);
+    for (let i = -1; i <= 1; i++) {
+      const toe = cone(0.045, 0.24, 0x3a3f4a, sd * 0.18 + i * 0.09, -0.74, -0.12);
+      toe.material = beakMat; toe.rotation.x = -Math.PI / 2 + 0.5; toe.rotation.z = i * 0.35;
+      macawBody.add(toe);
+    }
+  });
+  // plaquinha com nome (e fotinha em círculo) de quem compartilhou:
+  // sprite sempre de frente pra câmera, por cima da arara
+  const tagCanvas = document.createElement('canvas');
+  tagCanvas.width = 512; tagCanvas.height = 128;
+  macawParts.tagCanvas = tagCanvas;
+  macawParts.tagTex = new THREE.CanvasTexture(tagCanvas);
+  if ('colorSpace' in macawParts.tagTex) macawParts.tagTex.colorSpace = THREE.SRGBColorSpace;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: macawParts.tagTex, transparent: true, depthWrite: false
+  }));
+  tag.scale.set(3.4, 0.85, 1); tag.position.set(0, 1.25, 0); tag.renderOrder = 5;
+  macawParts.tag = tag; macawMesh.add(tag);
+  macawMesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  macawMesh.visible = false; scene.add(macawMesh);
+}
+// Desenha a plaquinha da arara: fundo fosco, fotinha em círculo (ou a
+// inicial do nome) e o nome de quem compartilhou bem visível.
+function drawMacawTag(person) {
+  if (!macawParts.tagCanvas) return;
+  const cv = macawParts.tagCanvas, cx = cv.getContext('2d');
+  const name = String((person && person.from) || 'Visitante').slice(0, 22);
+  const paint = (img) => {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    cx.fillStyle = 'rgba(24,16,8,.72)';
+    cx.beginPath();
+    if (cx.roundRect) cx.roundRect(6, 14, cv.width - 12, cv.height - 28, 48); else cx.rect(6, 14, cv.width - 12, cv.height - 28);
+    cx.fill();
+    cx.strokeStyle = '#ffd166'; cx.lineWidth = 5; cx.stroke();
+    // fotinha em círculo
+    cx.save();
+    cx.beginPath(); cx.arc(64, 64, 42, 0, 7); cx.clip();
+    if (img) cx.drawImage(img, 22, 22, 84, 84);
+    else {
+      cx.fillStyle = '#1464d2'; cx.fillRect(22, 22, 84, 84);
+      cx.fillStyle = '#fff'; cx.font = 'bold 52px system-ui, sans-serif';
+      cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.fillText(name.trim().charAt(0).toUpperCase() || '?', 64, 68);
+    }
+    cx.restore();
+    cx.beginPath(); cx.arc(64, 64, 42, 0, 7);
+    cx.strokeStyle = '#ffd166'; cx.lineWidth = 5; cx.stroke();
+    cx.fillStyle = '#fff'; cx.textAlign = 'left'; cx.textBaseline = 'middle';
+    cx.font = 'bold 44px system-ui, sans-serif';
+    cx.fillText(name, 124, 50, cv.width - 140);
+    cx.font = '600 30px system-ui, sans-serif'; cx.fillStyle = '#ffd166';
+    cx.fillText('compartilhou a live! 🦜', 124, 92, cv.width - 140);
+    macawParts.tagTex.needsUpdate = true;
+  };
+  paint(null); // já aparece com a inicial; a foto entra quando carregar
+  const url = person && person.avatar;
+  if (url && /^https:\/\//i.test(url)) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous'; // sem CORS a foto não entra (canvas protegido)
+    img.onload = () => { if (state.macawPerson === person) paint(img); };
+    img.src = url;
+  }
 }
 
 // ------------------------------------------------------------- onça
@@ -1336,6 +1467,118 @@ function spawnMangoLine(lane, z, n) { // fileira de mangas pra coletar
   }
 }
 
+function spawnSkyMangoes() { // trilha de mangas no céu pro voo da arara
+  const pattern = [0, -1, 0, 1, 0, -1, -1, 0, 1, 1, 0, -1, 0, 1, 0, 0, -1, 0, 1, 0, -1, 0, 1, 0];
+  pattern.forEach((lane, i) => {
+    const m = makeMango();
+    m.scale.setScalar(1.25); // um pouquinho maior, pra ver de longe no céu
+    m.position.set(LANES[lane + 1], 4.05, -17 - i * 3.4);
+    m.userData.lane = lane; m.userData.baseX = LANES[lane + 1];
+    m.userData.baseY = 4.05; m.userData.bobPhase = i * 0.7; m.userData.sky = true;
+    placeOnTrack(m);
+    scene.add(m); seedsArr.push(m);
+  });
+}
+
+// ------------------------------------------------------------- compartilhar
+// Quem compartilha a live chama a arara: ela entra voando com a
+// plaquinha do nome, puxa o corredor pra cima e ele voa uns 7s
+// pegando mangas no céu, invencível, e desce de volta pra pista.
+// Compartilhou voando (ou fora da corrida): espera na fila.
+function canMacawFly() {
+  return state.running && !state.over && state.macaw <= 0 &&
+    state.rescue <= 0 && !state.caught && state.corgiReturn <= 0;
+}
+function receiveShare(ev) {
+  const person = { key: 'share', from: (ev && ev.from) || 'Visitante',
+    avatar: (ev && ev.avatar) || null, uniqueId: (ev && ev.uniqueId) || null };
+  if (canMacawFly()) {
+    showBanner(person, false);
+    startMacawFlight(person);
+  } else {
+    if (state.macawQueue.length < 20) state.macawQueue.push(person);
+    showBanner(person, true); // guardado na fila, no quadradinho fosco
+  }
+  renderEffects();
+}
+function startMacawFlight(person) {
+  state.macaw = MACAW_DUR;
+  state.macawPerson = person;
+  state.sliding = 0; state.vy = 0; // sai do chão pendurado na arara
+  if (macawMesh) macawMesh.visible = true;
+  drawMacawTag(person);
+  spawnSkyMangoes();
+  score(state.heroes, person, 25); // compartilhar ajuda: herói da corrida
+  sfx.macaw();
+  toast('🦜 A arara de ' + person.from + ' te puxou pra voar!', 2600);
+  renderEffects();
+}
+function finishMacawFlight() {
+  state.macaw = 0; state.macawPerson = null;
+  if (macawMesh) macawMesh.visible = false;
+  state.invuln = Math.max(state.invuln, 1); // pouso protegido
+  toast('🦜 Pousou! Continua a corrida!', 1800);
+  processMacawQueue(); // próximo compartilhamento da fila já entra
+  renderEffects();
+}
+function cancelMacawFlight() {
+  state.macaw = 0; state.macawPerson = null; flyK = 0; runnerLiftY = 0;
+  if (macawMesh) macawMesh.visible = false;
+}
+function processMacawQueue() {
+  if (!canMacawFly() || !state.macawQueue.length) { renderEffects(); return; }
+  startMacawFlight(state.macawQueue.shift());
+}
+// Altura do corredor no voo: sobe quando a arara agarra, cruza o céu
+// balançando e desce suave no final. 0 fora do voo.
+function macawLift() {
+  if (state.macaw <= 0) return 0;
+  const at = MACAW_DUR - state.macaw;
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+  const up = smooth(0.85, 1.7, at), down = smooth(5.3, 6.35, at);
+  return up * (1 - down) * 3.15;
+}
+function updateMacaw(dt, t) {
+  if (!macawMesh) return;
+  const flying = state.macaw > 0;
+  macawMesh.visible = flying;
+  flyK += ((flying ? 1 : 0) - flyK) * Math.min(1, dt * 5);
+  if (!flying) { if (flyK < 0.02) flyK = 0; return; }
+  const at = MACAW_DUR - state.macaw;
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  // entra voando da esquerda/frente, agarra ele, cruza o céu e sai voando
+  const enterK = smooth(0, 0.95, at), exitK = smooth(6.3, 7, at);
+  let x = lerp(-7.5, state.laneX, enterK);
+  let y = lerp(7.6, runnerLiftY + 2.62, enterK);
+  let z = lerp(-15, -1.15, enterK);
+  x = lerp(x, state.laneX - 6.5, exitK);
+  y = lerp(y, 7.8, exitK); z = lerp(z, -13, exitK);
+  if (enterK >= 1 && exitK <= 0) { // cruzeiro: acompanha a faixa dele
+    x = state.laneX + Math.sin(t * 1.7) * 0.16;
+    y = runnerLiftY + 2.62 + Math.sin(t * 5.2) * 0.09;
+    z = -1.15;
+  }
+  macawMesh.position.set(x + curveOffset(z), y, z);
+  macawMesh.rotation.y = curveYaw(z) + (enterK < 1 ? (1 - enterK) * 0.5 : exitK * -0.5);
+  macawMesh.rotation.z = Math.sin(t * 2.1) * 0.07 - state.curve * 0.18;
+  macawMesh.rotation.x = enterK < 1 ? (1 - enterK) * 0.35 : exitK * -0.2;
+  // asas batendo: mais forte subindo/descendo, deslizando no cruzeiro
+  const effort = enterK < 1 || at > 5.3 ? 1 : 0.55;
+  const flap = Math.sin(t * (7 + effort * 5)) * (0.35 + effort * 0.45);
+  macawParts.wings.forEach((w) => { w.pivot.rotation.z = w.side * flap; });
+  macawParts.tail.forEach((tail, i) => {
+    tail.rotation.x = 0.12 + Math.sin(t * 4.4 + i * 0.5) * 0.06;
+  });
+  if (macawParts.head) {
+    macawParts.head.rotation.x = Math.sin(t * 5.2) * 0.07;
+    macawParts.head.rotation.y = Math.sin(t * 1.9) * 0.14;
+  }
+  if (macawParts.body) macawParts.body.position.y = Math.sin(t * 5.2) * 0.05;
+}
+
 // ------------------------------------------------------------- corrida
 function fmtDist(m) { return m >= 1000 ? (m / 1000).toFixed(2).replace('.', ',') + ' km' : Math.floor(m) + ' m'; }
 function fmtTime(s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
@@ -1399,6 +1642,7 @@ function startRun() {
   state.corgiReturn = 0; state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = false;
   cancelMonkeyThrow();
+  cancelMacawFlight(); // voo anterior não continua; a fila espera a nova corrida
   state.rescue = 0; els.rescue.classList.add('hidden');
   runPhase = 0; mountK = 0; airK = 0; slideK = 0;
   state.heroes = {}; state.villains = {};
@@ -1411,12 +1655,14 @@ function startRun() {
   jaguarAppear(4.2, false); // aparece rugindo e corre atrás, depois fica pra trás
   updateHUD();
   processQueue(); // presentes guardados disparam na nova corrida
+  processMacawQueue(); // compartilhamento guardado chama a arara
 }
 // Corgi (299): a nave levanta o corredor, leva ele de volta e solta na
 // largada — distância, tempo, mangas e vidas zeram/recomeçam, a onça
 // volta a perseguir atrás. Fila/efeitos da live e herói x vilão continuam.
 function startCorgiReturn() {
   cancelMonkeyThrow();
+  cancelMacawFlight(); // a nave pega ele: a arara solta e vai embora
   state.corgiReturn = GIFTS.piranhas.dur;
   state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = true;
@@ -1458,9 +1704,11 @@ function finishCorgiReturn() {
   updateHUD();
   if (state.chaos >= 100 && state.invasion <= 0) startInvasion();
   processQueue();
+  processMacawQueue();
 }
 function endRun(caughtByJaguar) {
   cancelMonkeyThrow();
+  cancelMacawFlight();
   state.running = false; state.over = true;
   state.corgiReturn = 0; state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = false;
@@ -1519,16 +1767,17 @@ function moveLane(dir) {
   if (next !== state.lane) { state.lane = next; noise(0.12, 0.05, 900); }
 }
 function jump() {
-  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0) return;
+  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
   if (state.y <= 0.01) { state.vy = 9.2; state.sliding = 0; sfx.jump(); }
 }
 function slide() {
-  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0) return;
+  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
   if (state.y > 0.4) state.vy = Math.min(state.vy, -11);
   state.sliding = 0.72; sfx.slide();
 }
 function trip(ob) {
   if (state.invuln > 0 || state.corgiReturn > 0 || state.caught || state.rescue > 0) return;
+  if (state.macaw > 0) return; // voando com a arara: invencível, obstáculos passam embaixo
   if (state.capy > 0) { // montado na capivara: ela derruba e protege
     if (ob) breakObstacle(ob);
     return;
@@ -1587,7 +1836,7 @@ function rescueWithHeartMe(item) {
   sfx.fanfare();
   showBanner(item, false, '💗 SALVOU! Vida extra — corre, Tahw!');
   toast('💗 Heart Me salvou! +1 vida', 3000);
-  updateHUD(); renderEffects(); processQueue();
+  updateHUD(); renderEffects(); processQueue(); processMacawQueue();
 }
 function rescueExpired() {
   state.rescue = 0;
@@ -1610,14 +1859,17 @@ function processBannerQueue() {
   if (!next) { els.banner.classList.add('hidden'); placeToast(); return; }
   bannerShowing = true;
   const item = next.item;
-  const g = GIFTS[item.key] || GIFTS.other;
+  const g = item.key === 'share'
+    ? { name: 'compartilhou a live', emoji: '🦜', desc: 'a arara azul te puxou pra voar e pegar mangas no céu!' }
+    : (GIFTS[item.key] || GIFTS.other);
   els.banner.classList.add('hidden');
   els.banner.innerHTML =
     '<div class="banner-avatar">' + avatarHTML(item, 64) +
     (g.img ? '<img class="banner-gift" src="' + g.img + '" alt="">'
            : '<span class="banner-gift-emoji">' + (g.emoji || '🎁') + '</span>') + '</div>' +
     '<div class="banner-text"><h2>' + escapeHTML(item.from) + '</h2>' +
-    '<div class="banner-gift-name">mandou ' + escapeHTML(g.name) + '!</div>' +
+    '<div class="banner-gift-name">' +
+    (item.key === 'share' ? 'compartilhou a live! 🦜' : 'mandou ' + escapeHTML(g.name) + '!') + '</div>' +
     '<p>' + escapeHTML(next.message ||
       ((next.queued ? '⏳ guardado na fila — ' : '') + g.desc)) + '</p></div>';
   void els.banner.offsetWidth; // reinicia a animação de entrada a cada mensagem
@@ -1751,14 +2003,21 @@ function renderEffects() {
     if (!grouped[id]) grouped[id] = { ...q, n: 0 };
     grouped[id].n += 1;
   });
-  els['queue-list'].innerHTML = Object.values(grouped).slice(0, 5).map((q) => {
+  const macawRows =
+    (state.macaw > 0 && state.macawPerson
+      ? '<div class="queue-row">' + avatarHTML(state.macawPerson, 20) +
+        '<span>🦜 voando com a arara · ' + Math.ceil(state.macaw) + 's</span></div>' : '') +
+    state.macawQueue.slice(0, 3).map((person) =>
+      '<div class="queue-row">' + avatarHTML(person, 20) +
+      '<span>fila: 🦜 arara de ' + escapeHTML(person.from) + '</span></div>').join('');
+  els['queue-list'].innerHTML = macawRows + Object.values(grouped).slice(0, 5).map((q) => {
     const g = GIFTS[q.key];
     return '<div class="queue-row">' + avatarHTML(q, 20) + giftIcon(g, 20) +
       '<span>fila: ' + escapeHTML(g.name) + (q.n > 1 ? ' ×' + q.n : '') + '</span></div>';
   }).join('');
 }
 function shootArrow() {
-  if (state.bow <= 0 || !state.running || state.rescue > 0 || state.corgiReturn > 0) return;
+  if (state.bow <= 0 || !state.running || state.rescue > 0 || state.corgiReturn > 0 || state.macaw > 0) return;
   const target = obstacles
     .filter((o) => o.position.z < -3 && o.position.z > -70 && o.userData.type !== 'mud')
     .sort((a, b) => b.position.z - a.position.z)[0];
@@ -1858,6 +2117,10 @@ function tick(now) {
     if (state.rescue <= 0)
       ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','bow','invuln','stumble','boost']
         .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
+    if (state.macaw > 0 && state.rescue <= 0 && !state.caught) {
+      state.macaw -= dt;
+      if (state.macaw <= 0) finishMacawFlight(); // desceu: próximo da fila entra
+    }
     if (state.corgiReturn > 0) {
       state.corgiReturn -= dt;
       // no meio da viagem a corrida zera: ele já está a caminho da largada
@@ -1882,9 +2145,9 @@ function tick(now) {
       if (state.invasion <= 0) { state.chaos = 0; state.invasionKind += 1; }
     }
     // furacão empurra de faixa
-    if (state.hurricane > 0 && !state.caught && state.rescue <= 0 && Math.random() < dt * 0.55) moveLane(Math.random() < 0.5 ? -1 : 1);
+    if (state.hurricane > 0 && !state.caught && state.rescue <= 0 && state.macaw <= 0 && Math.random() < dt * 0.55) moveLane(Math.random() < 0.5 ? -1 : 1);
     // dino morde de vez em quando
-    if (state.dino > 0 && !state.caught && state.rescue <= 0 && Math.random() < dt * 0.22 && state.y <= 0.01) trip(null);
+    if (state.dino > 0 && !state.caught && state.rescue <= 0 && state.macaw <= 0 && Math.random() < dt * 0.22 && state.y <= 0.01) trip(null);
     // spawn
     if (!returning && !state.caught && state.rescue <= 0) {
       spawnTimer -= dt;
@@ -1919,7 +2182,8 @@ function tick(now) {
     if (state.y <= 0) { state.y = 0; state.vy = 0; noise(0.1, 0.05, 500); }
   }
   if (state.sliding > 0) state.sliding -= dt;
-  let liftY = 0, returnX = state.laneX, returnZ = 0;
+  runnerLiftY = macawLift(); // arara puxando ele pro céu
+  let liftY = runnerLiftY, returnX = state.laneX, returnZ = 0;
   if (state.corgiReturn > 0) {
     // nave desce, levanta ele no feixe, volta com ele pra trás (a corrida
     // zera no meio da viagem), retorna e solta ele na largada
@@ -1942,14 +2206,14 @@ function tick(now) {
   // ritmo da passada acompanha a velocidade (mais rápido = passada mais rápida)
   const grounded = state.y <= 0.01;
   const runningNow = state.running && grounded && state.sliding <= 0 &&
-    state.corgiReturn <= 0 && !state.caught && state.rescue <= 0;
+    state.corgiReturn <= 0 && !state.caught && state.rescue <= 0 && state.macaw <= 0;
   if (runningNow) runPhase += dt * (7.5 + state.speed * 0.34);
   const smooth = (cur, target, rate) => cur + (target - cur) * Math.min(1, dt * rate);
   runAmp = smooth(runAmp, runningNow ? 1 : 0, 7);
   airK = smooth(airK, grounded ? 0 : 1, 11);
   slideK = smooth(slideK, state.sliding > 0 && grounded ? 1 : 0, 13);
   // montaria: sobe na capivara e desce com transição suave
-  const mountTarget = state.capy > 0 && state.corgiReturn <= 0 && !state.caught && state.rescue <= 0 ? 1 : 0;
+  const mountTarget = state.capy > 0 && state.corgiReturn <= 0 && !state.caught && state.rescue <= 0 && state.macaw <= 0 ? 1 : 0;
   mountK = smooth(mountK, mountTarget, 3.6);
   if (mountK < 0.02 && mountTarget === 0) mountK = 0;
   if (capyMesh.visible || mountK > 0) capyPhase += dt * (5.5 + state.speed * 0.42);
@@ -1987,6 +2251,13 @@ function tick(now) {
     armLX = 0.25; armRX = 0.25;
     legLX = Math.sin(t * 15) * 0.45; legRX = Math.sin(t * 15 + Math.PI) * 0.45;
   }
+  if (flyK > 0) { // pendurado na arara: braços pra cima segurando, pernas balançando
+    armLZ = lerp(armLZ, -0.95, flyK); armRZ = lerp(armRZ, 0.95, flyK);
+    armLX = lerp(armLX, 0.3, flyK); armRX = lerp(armRX, 0.3, flyK);
+    legLX = lerp(legLX, Math.sin(t * 6.2) * 0.38, flyK);
+    legRX = lerp(legRX, Math.sin(t * 6.2 + Math.PI) * 0.38, flyK);
+    legLZ = lerp(legLZ, 0.14, flyK); legRZ = lerp(legRZ, -0.14, flyK);
+  }
   if (state.stumble > 0 && !panicK) { // tropeço: braços se debatendo
     armLZ += Math.sin(t * 26) * 0.4; armRZ -= Math.sin(t * 26) * 0.4;
   }
@@ -2006,13 +2277,14 @@ function tick(now) {
   runnerPose.rotation.z = Math.sin(runPhase) * 0.045 * runAmp - curveLean +
     (state.stumble > 0 ? Math.sin(t * 30) * 0.13 : 0) +
     Math.sin(t * 39) * 0.07 * quakeK; // desequilibra na tremedeira
-  runnerPose.rotation.x = -0.09 * runAmp - airK * 0.06 + slideK * 0.78 + mountK * 0.04;
+  runnerPose.rotation.x = -0.09 * runAmp - airK * 0.06 + slideK * 0.78 + mountK * 0.04 +
+    flyK * (0.1 + Math.sin(t * 3.4) * 0.05); // balança pendurado no voo
   runner.visible = !(state.invuln > 0 && state.corgiReturn <= 0 && !state.caught &&
-    state.rescue <= 0 && Math.floor(t * 9) % 2 === 0);
+    state.rescue <= 0 && state.macaw <= 0 && Math.floor(t * 9) % 2 === 0);
   const shadow = runner.getObjectByName('shadow');
   if (shadow) {
     shadow.position.y = 0.03 - runner.position.y;
-    const s = Math.max(0.4, 1 - state.y * 0.18) * (1 + mountK * 0.7);
+    const s = Math.max(0.4, 1 - (state.y + runnerLiftY) * 0.14) * (1 + mountK * 0.7);
     shadow.scale.set(s, s * (1 + mountK * 0.8), 1);
   }
 
@@ -2040,6 +2312,7 @@ function tick(now) {
   if (dinoMesh.visible) dinoMesh.position.set(state.laneX * 0.7, Math.abs(Math.sin(t * 8)) * 0.16, 3.6);
   updateJaguar(dt, t);
   updateMonkey(dt, t); // macaco da rosa jogando as cascas
+  updateMacaw(dt, t); // arara do compartilhar voando com ele
 
   // mundo andando: estrada E grama rolam na mesma velocidade do cenário
   // (antes só a estrada rolava e a grama ficava parada, dessincronizada).
@@ -2080,7 +2353,7 @@ function tick(now) {
     if (o.userData.type === 'animal') o.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.12;
     // montado na capivara: ela derruba TUDO na faixa dele (tronco, pedra,
     // galho, lama, banana e até bicho da invasão) e protege do tropeço
-    if (state.capy > 0 && o.position.z > -8 && o.position.z < 0.9 &&
+    if (state.capy > 0 && state.macaw <= 0 && o.position.z > -8 && o.position.z < 0.9 &&
         Math.abs(o.userData.baseX - state.laneX) < 1.25) {
       breakObstacle(o);
       if (t - lastCapyToast > 2.5) { lastCapyToast = t; toast('🦫 A capivara derrubou tudo!', 1300); }
@@ -2088,7 +2361,8 @@ function tick(now) {
     }
     if (o.position.z > 7) { scene.remove(o); obstacles.splice(i, 1); continue; }
     if (state.running && !o.userData.hit && Math.abs(o.position.z) < 0.75 &&
-        Math.abs(o.userData.baseX - state.laneX) < 0.95 && state.corgiReturn <= 0) {
+        Math.abs(o.userData.baseX - state.laneX) < 0.95 && state.corgiReturn <= 0 &&
+        state.macaw <= 0) { // voando com a arara, o obstáculo passa embaixo
       const type = o.userData.type;
       const jumping = state.y > 0.75, sliding = state.sliding > 0;
       if (type === 'branch') { if (!sliding) { o.userData.hit = true; trip(o); } }
@@ -2107,7 +2381,7 @@ function tick(now) {
     s.userData.baseRotY = (s.userData.baseRotY || 0) + dt * 4; // gira seguindo a curva
     if (state.magnet > 0 && s.position.z > -14 && s.position.z < 2) {
       s.userData.baseX += (state.laneX - s.userData.baseX) * dt * 6;
-      s.position.y += (1 + state.y - s.position.y) * dt * 6;
+      s.position.y += (1 + state.y + runnerLiftY - s.position.y) * dt * 6;
     } else { // manga flutuando: sobe e desce de leve, girando e balançando a folhinha
       s.position.y = (s.userData.baseY || 0.85) +
         Math.sin(t * 3.2 + (s.userData.bobPhase || 0)) * 0.07;
@@ -2117,7 +2391,7 @@ function tick(now) {
     }
     placeOnTrack(s);
     if (state.running && Math.abs(s.position.z) < 0.9 && Math.abs(s.userData.baseX - state.laneX) < 1 &&
-        Math.abs(s.position.y - (0.9 + state.y)) < 1.25) {
+        Math.abs(s.position.y - (0.9 + state.y + runnerLiftY)) < 1.25) {
       state.seeds += 1; sfx.seed(); updateHUD();
       scene.remove(s); seedsArr.splice(i, 1); continue;
     }
@@ -2154,9 +2428,10 @@ function tick(now) {
   const quakeX = (Math.sin(t * 43) + Math.sin(t * 61 + 1.7) * 0.7) * 0.16 * quakeK;
   const quakeY = (Math.sin(t * 53 + 0.6) + Math.sin(t * 71) * 0.6) * 0.13 * quakeK;
   camera.position.x = state.laneX * 0.42 + (Math.random() - 0.5) * shake + quakeX;
-  camY += ((window.innerWidth < window.innerHeight ? 6.1 : 5.2) - camY) * 0.2;
+  camY += (((window.innerWidth < window.innerHeight ? 6.1 : 5.2) + flyK * 1.15) - camY) * 0.2;
   camera.position.y = camY + (Math.random() - 0.5) * shake + quakeY;
-  camera.lookAt(state.laneX * 0.55 + curveOffset(-26) * 0.35 + quakeX * 0.6, 1.35 + quakeY * 0.5, -8);
+  camera.lookAt(state.laneX * 0.55 + curveOffset(-26) * 0.35 + quakeX * 0.6,
+    1.35 + flyK * 1.5 + quakeY * 0.5, -8); // olhar sobe junto no voo da arara
   camera.rotation.z += state.curve * 0.045 + Math.sin(t * 47) * 0.028 * quakeK; // inclina na curva + balança no terremoto
   // campo de visão abre com a velocidade: sensação de correr muito
   const targetFov = 62 + Math.max(0, Math.min(11, (state.speed - 12.5) * 0.38));
@@ -2237,16 +2512,24 @@ function buildGiftUI() {
     return '<div class="ticker-item">' + giftIcon(g, 36) + '<span>' + escapeHTML(g.name) +
       '<small>' + g.coins + ' moedas · ' + escapeHTML(g.desc) + '</small></span></div>';
   };
-  const html = keys.map(item).join('');
+  const shareItem = '<div class="ticker-item"><span style="font-size:36px">🦜</span><span>Compartilhar' +
+    '<small>grátis · arara azul te puxa pra voar e pegar mangas no céu</small></span></div>';
+  const html = shareItem + keys.map(item).join('');
   els['gift-ticker-track'].innerHTML = html + html;
   els.rules.innerHTML =
+    '<h4>🦜 Compartilhar a live</h4>' +
+    '<div class="rule"><span style="font-size:22px">🦜</span><span><b>Compartilhar</b> (grátis) — ' +
+    'a arara azul com o nome de quem compartilhou te puxa pra voar por 7s pegando mangas no céu</span></div>' +
     '<h4>💚 Presentes que ajudam</h4>' + keys.filter((k) => GIFTS[k].help).map((k) =>
       '<div class="rule">' + giftIcon(GIFTS[k], 22) + '<span><b>' + GIFTS[k].name + '</b> (' + GIFTS[k].coins + ') — ' + GIFTS[k].desc + '</span></div>').join('') +
     '<h4>😈 Presentes que atrapalham</h4>' + keys.filter((k) => !GIFTS[k].help).map((k) =>
       '<div class="rule">' + giftIcon(GIFTS[k], 22) + '<span><b>' + GIFTS[k].name + '</b> (' + GIFTS[k].coins + ') — ' + GIFTS[k].desc + '</span></div>').join('');
   const btn = (k) => '<button data-gift="' + k + '">' + giftIcon(GIFTS[k], 28) +
     '<span>' + GIFTS[k].name + '<br><small>' + GIFTS[k].coins + ' moedas</small></span></button>';
-  els['test-help'].innerHTML = keys.filter((k) => GIFTS[k].help).map(btn).join('');
+  els['test-help'].innerHTML =
+    '<button data-share="1"><span style="font-size:28px">🦜</span>' +
+    '<span>Compartilhar<br><small>arara te puxa pra voar</small></span></button>' +
+    keys.filter((k) => GIFTS[k].help).map(btn).join('');
   els['test-harm'].innerHTML = keys.filter((k) => !GIFTS[k].help).map(btn).join('');
   els['test-panel'].querySelectorAll('[data-gift]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -2254,6 +2537,12 @@ function buildGiftUI() {
       if (!state.running) startRun();
       receiveGift({ giftKey: b.dataset.gift, from: 'Teste', repeatCount: 1 });
     }));
+  const shareBtn = els['test-panel'].querySelector('[data-share]');
+  if (shareBtn) shareBtn.addEventListener('click', () => {
+    ensureAudio();
+    if (!state.running) startRun();
+    receiveShare({ from: 'Teste', avatar: null, uniqueId: null });
+  });
 }
 $('start-btn').addEventListener('click', startRun);
 $('again-btn').addEventListener('click', startRun);
@@ -2283,6 +2572,7 @@ function connectWS() {
     let data; try { data = JSON.parse(msg.data); } catch (e) { return; }
     if (data.type === 'status') setStatusUI(data.state, data.error || data.message);
     else if (data.type === 'gift') receiveGift(data);
+    else if (data.type === 'share') receiveShare(data);
     else if (data.type === 'follow') {
       showBanner({ key: 'heart_me', from: data.from, avatar: data.avatar }, false,
         '💚 novo seguidor na aldeia!');
