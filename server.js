@@ -76,6 +76,14 @@ function giftKeyOf(name) {
 // ---------------------------------------------------------------- estado
 let username = cleanUsername(process.env.TIKTOK_USERNAME || 'eutahw') || 'eutahw';
 let liveStatus = { state: 'aguardando', message: 'Procurando a live...' };
+// Evidência real de sala ao vivo: connect() resolver NÃO basta (a conexão
+// pode ficar "zumbi": socket aberto numa sala velha/morta, sem evento
+// nenhum chegando, e o jogo mostrava AO VIVO sem presente ativar).
+// Só vira AO VIVO quando chega evento de verdade da sala.
+let lastEventAt = null;        // último evento real recebido (qualquer conexão)
+let connectionEventAt = null;  // último evento real da conexão atual
+const EVIDENCE_TIMEOUT_MS = Number(process.env.LIVE_EVIDENCE_TIMEOUT_MS || 30000);
+const SILENCE_TIMEOUT_MS = Number(process.env.LIVE_SILENCE_TIMEOUT_MS || 90000);
 
 function safeLogText(value) {
   // Logs/status nunca devem expor a conta conectada nem a sala.
@@ -103,6 +111,7 @@ const server = http.createServer((req, res) => {
       ok: true,
       app: 'corrida-na-aldeia',
       status: liveStatus,
+      lastEventSecondsAgo: lastEventAt ? Math.round((Date.now() - lastEventAt) / 1000) : null,
       clients: wss ? wss.clients.size : 0,
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000)
     });
@@ -213,8 +222,8 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'status', ...liveStatus, error: 'Nome de conta inválido' }));
         return;
       }
-      if (next !== username) switchUsername(next);
-      else ws.send(JSON.stringify({ type: 'status', ...liveStatus }));
+      // Digitar o mesmo @ de novo força reconexão limpa (destrava conexão zumbi).
+      switchUsername(next);
     } else if (data.type === 'ping') {
       ws.send(JSON.stringify({ type: 'pong', at: Date.now() }));
     }
@@ -242,6 +251,8 @@ try {
 let connection = null;
 let connecting = false;
 let retryTimer = null;
+let evidenceTimer = null;
+let silenceTimer = null;
 let generation = 0; // invalida callbacks de conexões antigas ao trocar de @
 
 function userNameOf(data) {
@@ -281,14 +292,44 @@ function giftOf(data) {
   };
 }
 
-function scheduleRetry() {
+function scheduleRetry(delayMs) {
   clearTimeout(retryTimer);
-  retryTimer = setTimeout(connectTikTok, 30000);
+  retryTimer = setTimeout(connectTikTok, delayMs == null ? 30000 : delayMs);
+}
+
+function clearWatchdogs() {
+  clearTimeout(evidenceTimer); evidenceTimer = null;
+  clearTimeout(silenceTimer); silenceTimer = null;
+}
+
+// Chegou evento real da sala: agora sim é AO VIVO. Rearma o watchdog de
+// silêncio — se a sala ficar muda por muito tempo, a conexão morreu.
+function noteLiveEvent(gen) {
+  if (gen !== generation) return;
+  lastEventAt = Date.now();
+  connectionEventAt = lastEventAt;
+  clearTimeout(evidenceTimer); evidenceTimer = null;
+  if (liveStatus.state !== 'online') setStatus('online', 'AO VIVO');
+  clearTimeout(silenceTimer);
+  silenceTimer = setTimeout(() => {
+    if (gen !== generation) return;
+    console.error('[tiktok] silêncio longo sem evento da sala; reconectando');
+    forceReconnect('A conexão com a live ficou muda. Reconectando...', 3000);
+  }, SILENCE_TIMEOUT_MS);
+}
+
+// Derruba a conexão atual (zumbi ou não) e reconecta do zero.
+function forceReconnect(message, delayMs) {
+  disconnectCurrent();
+  setStatus('aguardando', message);
+  scheduleRetry(delayMs == null ? 3000 : delayMs);
 }
 
 function disconnectCurrent() {
   generation += 1;
   clearTimeout(retryTimer);
+  clearWatchdogs();
+  connectionEventAt = null;
   connecting = false;
   if (connection) {
     try { connection.disconnect(); } catch (e) { /* já caiu */ }
@@ -297,9 +338,12 @@ function disconnectCurrent() {
 }
 
 function switchUsername(next) {
+  const same = next === username;
   username = next;
   disconnectCurrent();
-  setStatus('conectando', 'Trocando de conta. Procurando a live...');
+  setStatus('conectando', same
+    ? 'Reconectando na live...'
+    : 'Trocando de conta. Procurando a live...');
   connectTikTok();
 }
 
@@ -315,6 +359,7 @@ async function connectTikTok() {
   }
   if (connecting || (connection && connection.isConnected)) return;
   connecting = true;
+  connectionEventAt = null;
   setStatus('conectando', 'Conectando na live...');
 
   const options = { enableExtendedGiftInfo: true, processInitialData: false };
@@ -324,6 +369,7 @@ async function connectTikTok() {
 
   connection.on(WebcastEvent.GIFT, (data) => {
     if (!mine()) return;
+    noteLiveEvent(gen);
     const gift = giftOf(data);
     if (!gift.repeatEnd) return; // combo: só dispara no fim, com a contagem total
     broadcast({
@@ -340,33 +386,43 @@ async function connectTikTok() {
   });
   connection.on(WebcastEvent.CHAT, (data) => {
     if (!mine()) return;
+    noteLiveEvent(gen);
     broadcast({ type: 'chat', from: userNameOf(data), comment: String(data.comment || '').slice(0, 200) });
   });
   connection.on(WebcastEvent.LIKE, (data) => {
     if (!mine()) return;
+    noteLiveEvent(gen);
     broadcast({ type: 'like', from: userNameOf(data), count: Number(data.likeCount || 1) });
   });
   connection.on(WebcastEvent.FOLLOW, (data) => {
+    if (mine()) noteLiveEvent(gen);
     if (mine()) broadcast({ type: 'follow', from: userNameOf(data),
       avatar: avatarOf(data), uniqueId: uniqueIdOf(data) });
   });
   connection.on(WebcastEvent.SHARE, (data) => {
+    if (mine()) noteLiveEvent(gen);
     if (mine()) broadcast({ type: 'share', from: userNameOf(data),
       avatar: avatarOf(data), uniqueId: uniqueIdOf(data) });
   });
   connection.on(WebcastEvent.ROOM_USER, (data) => {
+    if (mine()) noteLiveEvent(gen);
     if (mine()) broadcast({ type: 'viewers', count: Number(data.viewerCount || data.total || 0) });
   });
+  // Entrada de espectador / ação social também provam sala viva.
+  if (WebcastEvent.MEMBER) connection.on(WebcastEvent.MEMBER, () => { if (mine()) noteLiveEvent(gen); });
+  if (WebcastEvent.SOCIAL) connection.on(WebcastEvent.SOCIAL, () => { if (mine()) noteLiveEvent(gen); });
   connection.on(WebcastEvent.STREAM_END, () => {
     if (!mine()) return;
+    clearWatchdogs();
     setStatus('offline', 'A live terminou. Esperando a próxima...');
     scheduleRetry();
   });
   connection.on('error', (err) => console.error('[tiktok]', safeLogText((err && err.message) || err)));
   connection.on('disconnected', () => {
-    if (mine() && liveStatus.state === 'online') {
+    if (mine() && liveStatus.state !== 'offline') {
+      clearWatchdogs();
       setStatus('offline', 'Conexão com a live caiu. Tentando de novo...');
-      scheduleRetry();
+      scheduleRetry(10000);
     }
   });
 
@@ -380,9 +436,22 @@ async function connectTikTok() {
     // e lança UserOfflineError quando a conta não está ao vivo.
     await withTimeout(connection.connect(), 45000);
     if (!mine()) return;
-    setStatus('online', 'AO VIVO');
+    if (connectionEventAt) {
+      setStatus('online', 'AO VIVO');
+    } else {
+      // Socket abriu, mas nenhum evento da sala ainda: não é AO VIVO.
+      // Se nada chegar no prazo, é conexão zumbi/sala morta: reconecta.
+      setStatus('aguardando', 'Conectou, confirmando se a live está no ar...');
+      clearTimeout(evidenceTimer);
+      evidenceTimer = setTimeout(() => {
+        if (!mine() || connectionEventAt) return;
+        console.error('[tiktok] connect resolveu sem nenhum evento da sala; reconectando');
+        forceReconnect('A live ainda não confirmou. Tentando de novo...', 5000);
+      }, EVIDENCE_TIMEOUT_MS);
+    }
   } catch (err) {
     if (!mine()) return;
+    clearWatchdogs();
     const msg = String((err && err.message) || err);
     console.error('[tiktok] connect falhou:', safeLogText(msg));
     if (/offline|not.*live|UserOffline/i.test(msg)) {

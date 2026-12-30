@@ -122,8 +122,13 @@ jacarés, depois onças pintadas, depois jiboias na pista.
 
 ## Segurança
 
-Na tela só aparece **AO VIVO** quando conecta — nunca o @ da conta nem a
-sala. O campo de trocar a conta limpa depois de usar, e os botões
+Na tela só aparece **AO VIVO** quando chega evento de verdade da sala
+(chat, presente, espectadores...) — abrir o socket não basta, senão uma
+conexão zumbi finge que está ao vivo sem presente ativar. Sem evento em
+30s após conectar, ou silêncio de 90s já conectado, o servidor reconecta
+sozinho; digitar o mesmo @ de novo também força reconexão limpa. Nunca
+aparece o @ da conta nem a sala, e o `/health` só diz há quantos segundos
+foi o último evento (`lastEventSecondsAgo`). O campo de trocar a conta limpa depois de usar, e os botões
 rápidos são só "Conta principal" e "Conta de teste".
 
 ## Rodar localmente
