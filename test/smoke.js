@@ -27,6 +27,17 @@ assert(game.includes('avatarHTML'), 'fotinha em círculo');
 assert(html.includes('three.min.js'), 'Three.js via CDN');
 assert(!html.includes('eutahw') && !html.includes('cortes_ptx13'), 'handles fora da tela');
 assert(serverSrc.includes("setStatus('online', 'AO VIVO')"), 'status só AO VIVO');
+// curvas, texturas e rampa de velocidade
+assert(game.includes('function curveOffset') && game.includes('function updateCurve'), 'curvas na pista');
+assert(game.includes('curveLean'), 'personagem inclina na curva');
+assert(game.includes('bendGround'), 'chão/estrada dobram na curva');
+assert(game.includes('placeOnTrack'), 'obstáculos/sementes/cenário acompanham a curva');
+['TEX.grass','TEX.road','TEX.bark','TEX.rings','TEX.stone','TEX.leaf','TEX.thatch','TEX.ocaWall','TEX.cloud']
+ .forEach((t) => assert(game.includes(t), 'textura ' + t));
+assert(game.includes('shadowMap.enabled'), 'sombras ligadas');
+assert(game.includes('1 - Math.exp(-state.distance / 2900)'), 'velocidade sobe com a distância');
+assert(game.includes('Math.min(42,'), 'teto de velocidade');
+assert(game.includes('targetFov'), 'FOV abre com a velocidade');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
