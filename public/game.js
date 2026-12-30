@@ -44,7 +44,11 @@ const state = {
   chaos:0, invasion:0, invasionKind:0, zone:'estrada', zoneDist:0,
   active:[], queue:[], heroes:{}, villains:{}, sound:localStorage.getItem('corrida-som') !== 'nao',
   abducted:0, bow:0, shield:0, magnet:0, capy:0, slippery:0, rain:0, dark:0, hurricane:0, dino:0,
-  curve:0, curveTarget:0, curveDist:0, boost:0, speedMark:0
+  curve:0, curveTarget:0, curveDist:0, boost:0, speedMark:0,
+  // onça perseguidora: jaguar = segundos visível atrás, jaguarThreat =
+  // perseguição causada por tropeço (tropeçar de novo com ela colada = pega)
+  jaguar:0, jaguarDur:0, jaguarThreat:false, jaguarRoar:0,
+  caught:false, jaguarCatch:0, lastTripAt:-99
 };
 const LANES = [-2.2, 0, 2.2];
 let ws = null;
@@ -99,6 +103,10 @@ const sfx = {
     ? [660, 880, 1100].forEach((f, i) => tone(f, 0.14, 'triangle', 0.12, null, i * 0.07))
     : [440, 349, 262].forEach((f, i) => tone(f, 0.16, 'triangle', 0.12, null, i * 0.08)),
   roar:() => { tone(90, 0.8, 'sawtooth', 0.2, 55); noise(0.7, 0.12, 400); },
+  jaguarRoar:() => { // rugido da onça: grave, áspero, em duas ondas
+    tone(72, 0.95, 'sawtooth', 0.26, 48); tone(108, 0.8, 'square', 0.1, 64);
+    noise(0.85, 0.16, 520); tone(58, 0.6, 'sawtooth', 0.2, 42, 0.42); noise(0.5, 0.1, 380, 0.42);
+  },
   ufo:() => tone(520, 1.4, 'sine', 0.13, 1180),
   fanfare:() => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.22, 'triangle', 0.14, null, i * 0.11)),
   click:() => tone(700, 0.06, 'sine', 0.08)
@@ -106,6 +114,8 @@ const sfx = {
 
 // ------------------------------------------------------------- three.js
 let renderer, scene, camera, runner, runnerSprite, capyMesh, dinoMesh, shipMesh, shipSprite;
+let jaguarMesh = null; const jaguarParts = { legs: [] };
+let jaguarPhase = 0, jaguarX = 0;
 let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
 const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [];
 
@@ -246,6 +256,28 @@ function buildTextures() {
     }
     speckle(cx, w, h, ['#6e4525'], 26, 1.4, 3); // nós da madeira
   }, 1, 1);
+  TEX.jaguar = canvasTex(256, 256, (cx, w, h) => { // pelo da onça pintada
+    const g = cx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#e39a2e'); g.addColorStop(0.55, '#eda83f'); g.addColorStop(1, '#f2bc63');
+    cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['#d98c26', '#f6c873', '#e8a83e'], 220, 4, 14);
+    // rosetas: anel de manchas escuras com miolo mais escuro que o pelo
+    for (let i = 0; i < 110; i++) {
+      const x = rnd() * w, y = rnd() * h, r = 5 + rnd() * 8;
+      cx.fillStyle = 'rgba(146,84,18,.85)';
+      cx.beginPath(); cx.arc(x, y, r * 0.55, 0, 7); cx.fill();
+      const blobs = 5 + Math.floor(rnd() * 3);
+      for (let j = 0; j < blobs; j++) {
+        const a = (j / blobs) * Math.PI * 2 + rnd() * 0.5;
+        cx.fillStyle = '#2e1c0c';
+        cx.beginPath();
+        cx.ellipse(x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.42, r * 0.3, a, 0, 7);
+        cx.fill();
+      }
+      if (rnd() < 0.6) { cx.fillStyle = '#2e1c0c'; cx.beginPath(); cx.arc(x, y, r * 0.2, 0, 7); cx.fill(); }
+    }
+    speckle(cx, w, h, ['#2e1c0c'], 160, 0.8, 2); // pintinhas soltas
+  }, 2, 2);
   TEX.cloud = canvasTex(256, 128, (cx, w, h) => {
     cx.clearRect(0, 0, w, h);
     for (let i = 0; i < 26; i++) {
@@ -382,7 +414,7 @@ function initThree() {
     c.userData.drift = 0.25 + Math.random() * 0.5;
     scene.add(c); clouds.push(c);
   }
-  buildRunner(); buildCompanions();
+  buildRunner(); buildCompanions(); buildJaguar();
   for (let i = 0; i < 26; i++) spawnScenery(-8 - i * 4.2);
   resize();
 }
@@ -436,6 +468,128 @@ function buildCompanions() {
     new THREE.MeshBasicMaterial({ color: 0x8ff7ff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
   beam.position.y = -4.6; beam.name = 'beam'; shipMesh.add(beam);
   shipMesh.visible = false; scene.add(shipMesh);
+}
+
+// ------------------------------------------------------------- onça
+// A onça pintada que persegue o corredor (o "guarda" da aldeia).
+// Modelo de primitivas com textura de rosetas desenhada em canvas,
+// virada pra frente da pista (-z): a câmera vê ela de costas, galopando.
+function buildJaguar() {
+  jaguarMesh = new THREE.Group();
+  const fur = texMat(TEX.jaguar);
+  const furDark = texMat(TEX.jaguar, 0xd8c2a8);
+  const cream = mat(0xf7e3c0), dark = mat(0x2e1c0c);
+  const body = new THREE.Group(); jaguarParts.body = body; jaguarMesh.add(body);
+  const torso = ball(0.52, 0xffffff, 0, 0.8, 0.08); torso.material = fur; torso.scale.set(0.84, 0.8, 1.55); body.add(torso);
+  const chest = ball(0.47, 0xffffff, 0, 0.84, -0.52); chest.material = fur; chest.scale.set(0.88, 0.92, 1); body.add(chest);
+  const hips = ball(0.48, 0xffffff, 0, 0.82, 0.6); hips.material = furDark; hips.scale.set(0.9, 0.92, 1); body.add(hips);
+  const belly = ball(0.44, 0xf7e3c0, 0, 0.58, 0.02); belly.material = cream; belly.scale.set(0.72, 0.55, 1.35); body.add(belly);
+  const neck = cyl(0.24, 0.32, 0.55, 0xffffff, 0, 1.02, -0.88); neck.material = fur; neck.rotation.x = 0.75; body.add(neck);
+  // cabeça (grupo pra virar/abrir a boca no rugido)
+  const head = new THREE.Group(); head.position.set(0, 1.2, -1.16); jaguarParts.head = head; body.add(head);
+  const skull = ball(0.35, 0xffffff, 0, 0, 0); skull.material = fur; skull.scale.set(0.96, 0.9, 1.02); head.add(skull);
+  const muzzle = ball(0.2, 0xf7e3c0, 0, -0.1, -0.3); muzzle.material = cream; muzzle.scale.set(1.05, 0.72, 1.1); head.add(muzzle);
+  head.add(box(0.16, 0.09, 0.08, 0x8a3b46, 0, -0.02, -0.5)); // focinho
+  [-1, 1].forEach((s) => {
+    const eye = ball(0.062, 0xd98c1e, s * 0.17, 0.09, -0.29); head.add(eye);
+    head.add(ball(0.03, 0x140b04, s * 0.18, 0.09, -0.345));
+    const ear = ball(0.14, 0xffffff, s * 0.25, 0.31, 0.1); ear.material = furDark; ear.scale.set(1, 1, 0.45); head.add(ear);
+    const inner = ball(0.085, 0xf7e3c0, s * 0.25, 0.3, 0.03); inner.material = cream; inner.scale.set(1, 1, 0.4); head.add(inner);
+    const fang = cone(0.035, 0.16, 0xffffff, s * 0.13, -0.26, -0.42); fang.rotation.x = Math.PI; head.add(fang);
+  });
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.2, -0.02); jaguarParts.jaw = jaw; head.add(jaw);
+  const jawMesh = box(0.34, 0.11, 0.52, 0xf7e3c0, 0, -0.03, -0.2); jawMesh.material = cream; jaw.add(jawMesh);
+  jaw.add(box(0.2, 0.045, 0.34, 0xc95d6a, 0, 0.035, -0.24)); // língua
+  // patas com articulação (galope)
+  const leg = (x, z, front, phase) => {
+    const pivot = new THREE.Group(); pivot.position.set(x, 0.78, z); body.add(pivot);
+    if (!front) { const thigh = ball(0.27, 0xffffff, 0, -0.14, 0.04); thigh.material = furDark; thigh.scale.set(0.72, 1.25, 1.05); pivot.add(thigh); }
+    const upper = cyl(0.13, 0.095, 0.44, 0xffffff, 0, -0.2, 0); upper.material = fur; pivot.add(upper);
+    const lower = new THREE.Group(); lower.position.set(0, -0.4, 0); pivot.add(lower);
+    const shin = cyl(0.085, 0.07, 0.36, 0xffffff, 0, -0.17, 0); shin.material = furDark; lower.add(shin);
+    const paw = ball(0.115, 0xf7e3c0, 0, -0.36, -0.05); paw.material = cream; paw.scale.set(1, 0.62, 1.35); lower.add(paw);
+    jaguarParts.legs.push({ pivot, lower, front, phase });
+  };
+  leg(-0.3, -0.55, true, 0); leg(0.3, -0.55, true, 0.35);
+  leg(-0.32, 0.62, false, Math.PI); leg(0.32, 0.62, false, Math.PI + 0.35);
+  // rabo comprido curvando pra cima, ponta escura
+  const tail = new THREE.Group(); tail.position.set(0, 0.95, 1.02); jaguarParts.tail = tail; body.add(tail);
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.05, 0.42),
+    new THREE.Vector3(0.06, 0.34, 0.68), new THREE.Vector3(0.2, 0.66, 0.74)
+  ]);
+  const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.085, 7), fur);
+  tail.add(tailMesh);
+  tail.add(ball(0.11, 0x2e1c0c, 0.2, 0.68, 0.74));
+  jaguarMesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.72, 18),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.26 }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03; shadow.scale.set(1, 1.7, 1);
+  shadow.name = 'jaguar-shadow'; jaguarMesh.add(shadow);
+  jaguarMesh.visible = false;
+  scene.add(jaguarMesh);
+}
+function jaguarAppear(dur, threat) {
+  state.jaguar = dur; state.jaguarDur = dur; state.jaguarThreat = threat;
+  state.jaguarRoar = 0.9;
+  if (jaguarMesh) jaguarMesh.visible = true;
+  sfx.jaguarRoar();
+}
+function catchByJaguar() {
+  if (state.caught) return;
+  state.caught = true; state.jaguarCatch = 1.15;
+  state.jaguar = 0; state.jaguarThreat = false; state.jaguarRoar = 1.1;
+  state.stumble = 1.15;
+  if (jaguarMesh) jaguarMesh.visible = true;
+  sfx.jaguarRoar();
+  if (navigator.vibrate) navigator.vibrate([200, 80, 260]);
+  toast('🐆 A onça te pegou!', 2600);
+}
+function updateJaguar(dt, t) {
+  if (!jaguarMesh) return;
+  if (state.jaguarRoar > 0) state.jaguarRoar = Math.max(0, state.jaguarRoar - dt);
+  const visible = state.jaguar > 0 || state.caught;
+  jaguarMesh.visible = visible;
+  if (!visible) return;
+  const galloping = state.running && !state.over;
+  if (galloping) jaguarPhase += dt * (5.5 + state.speed * 0.5);
+  // proximidade: 1 = colada atrás, 0 = ficou pra trás (sai por baixo da tela)
+  let near = state.jaguarDur > 0 ? Math.pow(Math.max(0, Math.min(1, state.jaguar / state.jaguarDur)), 0.7) : 0;
+  let targetX = state.laneX * 0.55 + 0.95; // do ladinho, pra cabeça aparecer
+  let z = 6.9 - near * 4.1, y = -0.85 * (1 - near), scale = 0.78 + 0.22 * near;
+  if (state.caught && state.jaguarCatch > 0) { // bote final
+    const p = 1 - state.jaguarCatch / 1.15;
+    targetX = state.laneX; z = 2.8 - p * 1.65;
+    y = Math.sin(p * Math.PI) * 0.55; scale = 1 + p * 0.18;
+  } else if (state.over) { // fim de jogo: ela fica na tela, do lado dele
+    targetX = state.laneX + 1.35; z = 1.7; y = 0;
+  }
+  jaguarX += (targetX - jaguarX) * Math.min(1, dt * (state.caught ? 7 : 4.5));
+  jaguarMesh.position.set(jaguarX, y, z);
+  jaguarMesh.scale.setScalar(scale);
+  // acompanha a curva igual ao corredor: inclina e gira com a pista
+  jaguarMesh.rotation.y = curveYaw(-6) + (targetX - jaguarX) * -0.12 +
+    (state.caught ? -0.4 : 0);
+  jaguarMesh.rotation.z = -state.curve * 0.16 * Math.min(1, state.speed / 24);
+  const body = jaguarParts.body;
+  const bob = galloping ? Math.abs(Math.sin(jaguarPhase)) * 0.13 : Math.sin(t * 2.2) * 0.02;
+  body.position.y = bob;
+  body.rotation.x = galloping ? Math.sin(jaguarPhase) * 0.07 : 0;
+  jaguarParts.legs.forEach((l) => {
+    if (galloping) {
+      l.pivot.rotation.x = Math.sin(jaguarPhase + l.phase) * (l.front ? 0.85 : 0.95);
+      l.lower.rotation.x = Math.max(0, Math.sin(jaguarPhase + l.phase + 0.9)) * 0.9;
+    } else { l.pivot.rotation.x *= 0.9; l.lower.rotation.x *= 0.9; }
+  });
+  jaguarParts.tail.rotation.y = Math.sin(t * 3.4) * 0.35;
+  jaguarParts.tail.rotation.z = Math.sin(t * 2.3) * 0.14;
+  jaguarParts.head.rotation.x = galloping ? Math.sin(jaguarPhase + 0.6) * 0.08 : Math.sin(t * 1.7) * 0.05;
+  jaguarParts.head.rotation.y = state.caught ? 0.55 : Math.sin(t * 1.3) * 0.1;
+  // boca abre no rugido
+  const roarK = state.jaguarRoar > 0 ? Math.min(1, state.jaguarRoar / 0.35) : 0;
+  jaguarParts.jaw.rotation.x = roarK * 0.62;
+  const shadow = jaguarMesh.getObjectByName('jaguar-shadow');
+  if (shadow) shadow.position.y = 0.03 - y;
 }
 
 // ------------------------------------------------------------- cenário
@@ -600,24 +754,28 @@ function startRun() {
   state.curve = 0; state.curveTarget = 0; state.curveDist = 0;
   state.lane = 0; state.laneX = 0; state.y = 0; state.vy = 0;
   state.sliding = 0; state.invuln = 0; state.stumble = 0; state.zone = 'estrada'; state.zoneDist = 0;
+  state.caught = false; state.jaguarCatch = 0; state.lastTripAt = -99; jaguarX = 0.95;
   state.heroes = {}; state.villains = {};
   obstacles.splice(0).forEach((o) => scene.remove(o));
   seedsArr.splice(0).forEach((o) => scene.remove(o));
   spawnTimer = 1.2; seedTimer = 0.6;
   els['start-screen'].classList.add('hidden');
   els['end-screen'].classList.add('hidden');
-  toast('🏃 Corre, Tahw! Desvia dos troncos!');
-  sfx.fanfare(); updateHUD();
+  toast('🐆 A onça tá atrás de você! Corre, Tahw!', 2600);
+  jaguarAppear(4.2, false); // aparece rugindo e corre atrás, depois fica pra trás
+  updateHUD();
   processQueue(); // presentes guardados disparam na nova corrida
 }
-function endRun() {
+function endRun(caughtByJaguar) {
   state.running = false; state.over = true;
   const isRecord = state.distance > state.record;
   if (isRecord) {
     state.record = Math.floor(state.distance);
     localStorage.setItem('corrida-aldeia-recorde', String(state.record));
   }
-  els['end-title'].textContent = isRecord ? '🏆 NOVO RECORDE!' : 'Fim da corrida!';
+  els['end-title'].textContent = caughtByJaguar
+    ? (isRecord ? '🐆 A onça te pegou... mas é NOVO RECORDE!' : '🐆 A onça te pegou!')
+    : isRecord ? '🏆 NOVO RECORDE!' : 'Fim da corrida!';
   els['end-stats'].innerHTML =
     '<div class="stat"><b>' + fmtDist(state.distance) + '</b><span>DISTÂNCIA</span></div>' +
     '<div class="stat"><b>' + fmtTime(state.time) + '</b><span>TEMPO</span></div>' +
@@ -657,34 +815,40 @@ window.__avatarFallback = function (name, size) {
 };
 
 function moveLane(dir) {
-  if (!state.running || state.abducted > 0) return;
+  if (!state.running || state.abducted > 0 || state.caught) return;
   let next = Math.max(-1, Math.min(1, state.lane + dir));
   if (state.slippery > 0 && Math.random() < 0.45) // escorregou: vai além
     next = Math.max(-1, Math.min(1, next + dir));
   if (next !== state.lane) { state.lane = next; noise(0.12, 0.05, 900); }
 }
 function jump() {
-  if (!state.running || state.abducted > 0) return;
+  if (!state.running || state.abducted > 0 || state.caught) return;
   if (state.y <= 0.01) { state.vy = 9.2; state.sliding = 0; sfx.jump(); }
 }
 function slide() {
-  if (!state.running || state.abducted > 0) return;
+  if (!state.running || state.abducted > 0 || state.caught) return;
   if (state.y > 0.4) state.vy = Math.min(state.vy, -11);
   state.sliding = 0.72; sfx.slide();
 }
 function trip(ob) {
-  if (state.invuln > 0 || state.abducted > 0) return;
+  if (state.invuln > 0 || state.abducted > 0 || state.caught) return;
   if (state.shield > 0) {
     state.shield = 0; state.invuln = 1.4; sfx.shield();
     toast('🛡️ A bengala doce te salvou!');
-    breakObstacle(ob); return;
+    if (ob) breakObstacle(ob); return;
   }
+  // tropeçou de novo com a onça ainda colada atrás = ela alcança
+  const chained = state.jaguarThreat && state.jaguar > 0;
   state.lives -= 1; state.invuln = 1.8; state.stumble = 0.7;
   state.speed = Math.max(10, state.speed * 0.55);
+  state.lastTripAt = state.time;
   sfx.hit(); if (navigator.vibrate) navigator.vibrate(160);
   updateHUD();
-  if (state.lives <= 0) { toast('💥 Tropeçou de vez!'); setTimeout(endRun, 650); }
-  else toast('💥 Tropeçou! ' + state.lives + (state.lives === 1 ? ' vida' : ' vidas'));
+  if (state.lives <= 0 || chained) { catchByJaguar(); return; }
+  // perdeu vida: a onça volta a encostar, ameaçadora, por uns segundos
+  jaguarAppear(3.8, true);
+  toast('💥 Tropeçou! ' + state.lives + (state.lives === 1 ? ' vida' : ' vidas') +
+    ' — a onça encostou, não tropeça de novo!', 2600);
 }
 function breakObstacle(ob) {
   ob.userData.hit = true;
@@ -873,7 +1037,14 @@ function tick(now) {
   if (state.running) {
     state.time += dt;
     const abducted = state.abducted > 0;
-    if (!abducted) {
+    if (state.caught) { // bote da onça: corrida freia até parar
+      state.speed = Math.max(0, state.speed - dt * 16);
+      state.distance += state.speed * dt * 0.62;
+      if (state.jaguarCatch > 0) {
+        state.jaguarCatch -= dt;
+        if (state.jaguarCatch <= 0) { state.jaguarCatch = 0; endRun(true); }
+      }
+    } else if (!abducted) {
       // rampa de velocidade: tranquilo no começo, rápido e tenso longe.
       // 0m≈12,5 · 500m≈17 · 1km≈20 · 2km≈26 · 3,5km≈32 · teto 42
       const targetSpeed = Math.min(42, 12.5 + 30 * (1 - Math.exp(-state.distance / 2900))) +
@@ -898,6 +1069,11 @@ function tick(now) {
     }
     if (state.capy <= 0) capyMesh.visible = false;
     if (state.dino <= 0) dinoMesh.visible = false;
+    // onça fica pra trás com o tempo (pausa se a nave do corgi levou ele)
+    if (state.jaguar > 0 && !abducted && !state.caught) {
+      state.jaguar -= dt;
+      if (state.jaguar <= 0) { state.jaguar = 0; state.jaguarThreat = false; }
+    }
     // efeitos ativos expiram -> abre vaga da fila
     const before = state.active.length;
     state.active = state.active.filter((a) => a.endsAt > state.time);
@@ -907,11 +1083,11 @@ function tick(now) {
       if (state.invasion <= 0) { state.chaos = 0; state.invasionKind += 1; }
     }
     // furacão empurra de faixa
-    if (state.hurricane > 0 && Math.random() < dt * 0.55) moveLane(Math.random() < 0.5 ? -1 : 1);
+    if (state.hurricane > 0 && !state.caught && Math.random() < dt * 0.55) moveLane(Math.random() < 0.5 ? -1 : 1);
     // dino morde de vez em quando
-    if (state.dino > 0 && Math.random() < dt * 0.22 && state.y <= 0.01) trip(null);
+    if (state.dino > 0 && !state.caught && Math.random() < dt * 0.22 && state.y <= 0.01) trip(null);
     // spawn
-    if (!abducted) {
+    if (!abducted && !state.caught) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         // espaçamento em metros: continua justo mesmo correndo muito
@@ -965,7 +1141,7 @@ function tick(now) {
   const curveLean = state.curve * 0.24 * Math.min(1, state.speed / 24);
   runnerSprite.rotation.z = Math.sin(t * 11) * (state.running && state.y === 0 ? 0.045 : 0) +
     (state.stumble > 0 ? Math.sin(t * 30) * 0.16 : 0) - curveLean;
-  runner.visible = !(state.invuln > 0 && state.abducted <= 0 && Math.floor(t * 9) % 2 === 0);
+  runner.visible = !(state.invuln > 0 && state.abducted <= 0 && !state.caught && Math.floor(t * 9) % 2 === 0);
   const shadow = runner.getObjectByName('shadow');
   if (shadow) { shadow.position.y = 0.03 - runner.position.y; const s = Math.max(0.4, 1 - state.y * 0.18); shadow.scale.set(s, s, 1); }
 
@@ -976,6 +1152,7 @@ function tick(now) {
     capyMesh.rotation.z = -state.curve * 0.12;
   }
   if (dinoMesh.visible) dinoMesh.position.set(state.laneX * 0.7, Math.abs(Math.sin(t * 8)) * 0.16, 3.6);
+  updateJaguar(dt, t);
 
   // mundo andando
   if (move > 0) roadMat.userData.tex.offset.y += move / 7.7;
