@@ -160,7 +160,7 @@ function setStatus(state, message) {
 const DEMO_NAMES = {
   rose: 'Rosa', gg: 'GG', candy_cane: 'Bengala Doce', heart_hands: 'Mãos fazendo coração',
   mini_dino: 'Mini Dino', capybara: 'Capivara', donut: 'Donut',
-  mustache: 'Chapéu e Bigode', coconut_tree: 'Coqueiro', piranhas: 'Corgi (nave)',
+  mustache: 'Chapéu e Bigode', coconut_tree: 'Coqueiro', piranhas: 'Corgi (volta pro início)',
   super_gg: 'Super GG (arco e flecha)', perfume: 'Perfume',
   love_you: 'Amo você', heart_me: 'Heart Me',
   galaxy: 'Galáxia', other: 'Presente'
