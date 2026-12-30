@@ -9,7 +9,8 @@ const els = {};
 ['game','distance','timer','seeds','lives','record','status','status-text','chaos-fill','chaos-pct',
  'effects-list','queue-list','effects-count','banner','toast','start-screen','end-screen','end-title',
  'end-stats','hero-villain','test-panel','test-help','test-harm','account','rain','birds','dark',
- 'shield-badge','shield-time','bow-badge','bow-time','gift-ticker-track','rules','sound-toggle'
+ 'shield-badge','shield-time','bow-badge','bow-time','gift-ticker-track','rules','sound-toggle',
+ 'rescue','rescue-count'
 ].forEach((id) => { els[id] = $(id); });
 
 // ------------------------------------------------------------- presentes
@@ -18,8 +19,8 @@ const GIFTS = {
   gg:           { name:'GG', coins:1, help:true, dur:2, img:'img/gg.png', desc:'+20 sementes', weight:10 },
   candy_cane:   { name:'Bengala Doce', coins:1, help:true, dur:7, emoji:'🍬', desc:'escudo contra tropeço por 7s', weight:10 },
   perfume:      { name:'Perfume', coins:20, help:true, dur:6, emoji:'🌸', desc:'fôlego: velocidade extra sem tropeçar', weight:20 },
-  capybara:     { name:'Capivara', coins:30, help:true, dur:10, img:'img/capybara.png', desc:'corre junto e derruba obstáculos', weight:60 },
-  heart_me:     { name:'Heart Me', coins:1, help:true, dur:8, emoji:'💗', desc:'lontra traz vida extra e ímã de sementes', weight:50 },
+  capybara:     { name:'Capivara', coins:30, help:true, dur:10, img:'img/capybara.png', desc:'monta na capivara por 10s: ela derruba tudo', weight:60 },
+  heart_me:     { name:'Heart Me', coins:1, help:true, dur:8, emoji:'💗', desc:'lontra traz vida extra e ímã · salva no resgate', weight:50 },
   rose:         { name:'Rosa', coins:1, help:false, dur:5, img:'img/rose.png', desc:'macaco joga cascas de banana na pista', weight:15 },
   love_you:     { name:'Amo você', coins:1, help:false, dur:10, emoji:'💕', desc:'pista escorregadia por 10s', weight:10 },
   heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:6, emoji:'🫶', desc:'pássaros tampam a visão', weight:25 },
@@ -48,7 +49,9 @@ const state = {
   // onça perseguidora: jaguar = segundos visível atrás, jaguarThreat =
   // perseguição causada por tropeço (tropeçar de novo com ela colada = pega)
   jaguar:0, jaguarDur:0, jaguarThreat:false, jaguarRoar:0,
-  caught:false, jaguarCatch:0, lastTripAt:-99
+  caught:false, jaguarCatch:0, lastTripAt:-99,
+  // resgate: vidas acabaram -> 10s de espera por um Heart Me da live
+  rescue:0
 };
 const LANES = [-2.2, 0, 2.2];
 let ws = null;
@@ -113,7 +116,9 @@ const sfx = {
 };
 
 // ------------------------------------------------------------- three.js
-let renderer, scene, camera, runner, runnerSprite, capyMesh, dinoMesh, shipMesh, shipSprite;
+let renderer, scene, camera, runner, runnerPose, capyMesh, dinoMesh, shipMesh, shipSprite;
+const runnerParts = {}; const capyParts = { legs: [] };
+let runPhase = 0, capyPhase = 0, runAmp = 0, airK = 0, slideK = 0, mountK = 0, lastCapyToast = -9;
 let jaguarMesh = null; const jaguarParts = { legs: [] };
 let jaguarPhase = 0, jaguarX = 0;
 let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
@@ -278,6 +283,21 @@ function buildTextures() {
     }
     speckle(cx, w, h, ['#2e1c0c'], 160, 0.8, 2); // pintinhas soltas
   }, 2, 2);
+  TEX.capybara = canvasTex(192, 192, (cx, w, h) => { // pelo áspero da capivara
+    cx.fillStyle = '#8a5a33'; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['#7a4e2a', '#9c6a3d', '#6e4525', '#a87c4a'], 240, 5, 16);
+    for (let i = 0; i < 2600; i++) {
+      cx.strokeStyle = ['#5d3d1e', '#b98d55', '#7a4e2a', '#c9a06a'][i % 4];
+      cx.lineWidth = 1.3;
+      const x = rnd() * w, y = rnd() * h;
+      cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + (rnd() - 0.5) * 6, y + 7 + rnd() * 9); cx.stroke();
+    }
+  }, 2, 2);
+  TEX.blanket = canvasTex(128, 128, (cx, w, h) => { // manta da bolsa listrada
+    const stripes = ['#c1121f', '#1c1c1c', '#f4ead5', '#c1121f', '#1c1c1c', '#f4ead5'];
+    stripes.forEach((c, i) => { cx.fillStyle = c; cx.fillRect(0, i * h / stripes.length, w, h / stripes.length + 1); });
+    cx.strokeStyle = '#ffd166'; cx.lineWidth = 5; cx.strokeRect(3, 3, w - 6, h - 6);
+  });
   TEX.cloud = canvasTex(256, 128, (cx, w, h) => {
     cx.clearRect(0, 0, w, h);
     for (let i = 0; i < 26; i++) {
@@ -321,7 +341,7 @@ function bendGround(mesh) { // dobra os vértices do chão/estrada
   pos.needsUpdate = true;
 }
 function updateCurve(dt) {
-  if (state.running && state.abducted <= 0) {
+  if (state.running && state.abducted <= 0 && state.rescue <= 0) {
     state.curveDist += state.speed * dt * 0.62;
     if (state.curveDist > 190 + Math.random() * 130) {
       state.curveDist = 0;
@@ -421,20 +441,64 @@ function initThree() {
 
 function buildRunner() {
   runner = new THREE.Group();
-  // Personagem = imagem substituível (img/personagem.png). Trocar o
-  // arquivo troca o personagem, sem mexer no código.
-  const tex = new THREE.TextureLoader().load('img/personagem.png');
-  if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
-  runnerSprite = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.9, 2.35),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide })
-  );
-  runnerSprite.position.y = 1.22;
-  runnerSprite.castShadow = true;
-  runnerSprite.customDepthMaterial = new THREE.MeshDepthMaterial({
-    depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.08
+  runnerPose = new THREE.Group(); runner.add(runnerPose);
+  // Personagem = imagem substituível (img/personagem.png), recortada em
+  // partes por máscara (corpo, braços e pernas) pra animar a corrida de
+  // verdade: perna pra frente/braço contrário, no ritmo da velocidade.
+  // Trocar o arquivo troca o personagem; os recortes seguem as proporções
+  // da arte de costas (ombros ~37% da altura, quadril ~74%).
+  const mirror = (poly) => poly.map((pt) => [1 - pt[0], pt[1]]);
+  const armL = [[0.404,0.368],[0.378,0.357],[0.331,0.412],[0.269,0.522],[0.218,0.588],
+    [0.205,0.647],[0.233,0.660],[0.260,0.632],[0.276,0.588],[0.336,0.512],[0.373,0.459],[0.391,0.409]];
+  const legL = [[0.407,0.743],[0.487,0.743],[0.484,0.882],[0.476,0.963],[0.487,0.997],
+    [0.364,1.0],[0.373,0.971],[0.415,0.941],[0.411,0.853]];
+  const PARTS = [
+    // nome, junta [x,y] na imagem, polígono do recorte, z (ordem de desenho)
+    ['legL', [0.447, 0.735], legL, 0],
+    ['legR', [0.553, 0.735], mirror(legL), 0],
+    ['body', [0.5, 0.72], null, 0.012],
+    ['armL', [0.385, 0.375], armL, 0.024],
+    ['armR', [0.615, 0.375], mirror(armL), 0.024]
+  ];
+  const W = 1.9, H = 2.35, CY = 1.22; // plano do personagem, centro a 1,22 do chão
+  PARTS.forEach(([name, joint, poly, z]) => {
+    const jx = (joint[0] - 0.5) * W, jy = CY + (0.5 - joint[1]) * H;
+    const geo = new THREE.PlaneGeometry(W, H);
+    geo.translate(-jx, CY - jy, 0); // pivô na junta (ombro/quadril/cintura)
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, visible: false
+    }));
+    mesh.position.set(jx, jy, z);
+    mesh.castShadow = true;
+    mesh.userData.poly = poly;
+    runnerPose.add(mesh);
+    runnerParts[name] = mesh;
   });
-  runner.add(runnerSprite);
+  const tracePoly = (cx, poly, w, h) => {
+    cx.beginPath();
+    poly.forEach((pt, i) => i ? cx.lineTo(pt[0] * w, pt[1] * h) : cx.moveTo(pt[0] * w, pt[1] * h));
+    cx.closePath();
+  };
+  new THREE.TextureLoader().load('img/personagem.png', (tex) => {
+    const img = tex.image, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    PARTS.forEach(([name, , poly]) => {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const cx = cv.getContext('2d');
+      if (poly) { tracePoly(cx, poly, w, h); cx.clip(); cx.drawImage(img, 0, 0); }
+      else { // corpo = arte inteira menos braços e pernas
+        cx.drawImage(img, 0, 0);
+        cx.globalCompositeOperation = 'destination-out';
+        [armL, mirror(armL), legL, mirror(legL)].forEach((p) => { tracePoly(cx, p, w, h); cx.fill(); });
+      }
+      const partTex = new THREE.CanvasTexture(cv);
+      if ('colorSpace' in partTex) partTex.colorSpace = THREE.SRGBColorSpace;
+      const mesh = runnerParts[name];
+      mesh.material.map = partTex; mesh.material.visible = true; mesh.material.needsUpdate = true;
+      mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking, map: partTex, alphaTest: 0.08
+      });
+    });
+  });
   // sombra simples
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 18),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }));
@@ -443,11 +507,42 @@ function buildRunner() {
   scene.add(runner);
 }
 function buildCompanions() {
-  // capivara companheira
+  // capivara de montaria (presente Capivara: ele monta nela por 10s)
   capyMesh = new THREE.Group();
-  const body = ball(0.5, 0x8a5a33, 0, 0.5, 0); body.scale.set(1, 0.82, 1.35); capyMesh.add(body);
-  capyMesh.add(box(0.55, 0.45, 0.6, 0x9c6a3d, 0, 0.72, -0.72));
-  [[-0.3, -0.35], [0.3, -0.35], [-0.3, 0.4], [0.3, 0.4]].forEach((p) => capyMesh.add(cyl(0.09, 0.09, 0.42, 0x6e4525, p[0], 0.2, p[1])));
+  const capyBody = new THREE.Group(); capyParts.body = capyBody; capyMesh.add(capyBody);
+  const fur = texMat(TEX.capybara), furDark = texMat(TEX.capybara, 0xcbb59a);
+  const torso = ball(0.56, 0xffffff, 0, 0.74, 0.08); torso.material = fur; torso.scale.set(0.95, 0.85, 1.65); capyBody.add(torso);
+  const rump = ball(0.5, 0xffffff, 0, 0.76, 0.72); rump.material = furDark; rump.scale.set(0.95, 0.9, 0.95); capyBody.add(rump);
+  const chest = ball(0.48, 0xffffff, 0, 0.74, -0.62); chest.material = fur; chest.scale.set(0.92, 0.9, 1); capyBody.add(chest);
+  // manta listrada nas costas, onde ele senta
+  const blanket = box(1.02, 0.13, 1.0, 0xffffff, 0, 1.17, 0.12);
+  blanket.material = texMat(TEX.blanket); blanket.rotation.x = 0.04; capyBody.add(blanket);
+  // cabeça: focinho quadrado de capivara, orelhinhas e olhos dos lados
+  const head = new THREE.Group(); head.position.set(0, 0.94, -1.12); capyParts.head = head; capyBody.add(head);
+  const skull = ball(0.34, 0xffffff, 0, 0, 0.08); skull.material = fur; skull.scale.set(0.92, 0.95, 1.15); head.add(skull);
+  const snout = box(0.46, 0.42, 0.55, 0xffffff, 0, -0.1, -0.34); snout.material = furDark; head.add(snout);
+  head.add(box(0.3, 0.14, 0.08, 0x4a2f1a, 0, 0.02, -0.64)); // focinho
+  head.add(box(0.16, 0.12, 0.05, 0xffffff, 0, -0.32, -0.6)); // dentinhos
+  [-1, 1].forEach((sd) => {
+    head.add(ball(0.055, 0x140b04, sd * 0.29, 0.14, -0.18));
+    const ear = ball(0.11, 0xffffff, sd * 0.22, 0.34, 0.16); ear.material = furDark; ear.scale.set(1, 1, 0.45); head.add(ear);
+  });
+  capyBody.add(ball(0.1, 0x6e4525, 0, 0.78, 1.18)); // rabinho
+  // patas articuladas pro galope
+  [[-0.34, -0.62, 0], [0.34, -0.62, 0.4], [-0.36, 0.68, Math.PI], [0.36, 0.68, Math.PI + 0.4]]
+    .forEach(([x, z, phase]) => {
+      const pivot = new THREE.Group(); pivot.position.set(x, 0.56, z); capyBody.add(pivot);
+      const upper = cyl(0.13, 0.1, 0.4, 0xffffff, 0, -0.18, 0); upper.material = fur; pivot.add(upper);
+      const lower = new THREE.Group(); lower.position.set(0, -0.36, 0); pivot.add(lower);
+      const shin = cyl(0.09, 0.075, 0.3, 0xffffff, 0, -0.14, 0); shin.material = furDark; lower.add(shin);
+      const paw = ball(0.11, 0x5d3d1e, 0, -0.3, -0.04); paw.scale.set(1, 0.6, 1.4); lower.add(paw);
+      capyParts.legs.push({ pivot, lower, phase });
+    });
+  capyMesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  const capyShadow = new THREE.Mesh(new THREE.CircleGeometry(0.72, 18),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.26 }));
+  capyShadow.rotation.x = -Math.PI / 2; capyShadow.position.y = 0.03; capyShadow.scale.set(1, 1.8, 1);
+  capyShadow.name = 'capy-shadow'; capyMesh.add(capyShadow);
   capyMesh.visible = false; scene.add(capyMesh);
   // mini dino perseguidor
   dinoMesh = new THREE.Group();
@@ -548,16 +643,18 @@ function catchByJaguar() {
 function updateJaguar(dt, t) {
   if (!jaguarMesh) return;
   if (state.jaguarRoar > 0) state.jaguarRoar = Math.max(0, state.jaguarRoar - dt);
-  const visible = state.jaguar > 0 || state.caught;
+  const visible = state.jaguar > 0 || state.caught || state.rescue > 0;
   jaguarMesh.visible = visible;
   if (!visible) return;
-  const galloping = state.running && !state.over;
+  const galloping = state.running && !state.over && state.rescue <= 0;
   if (galloping) jaguarPhase += dt * (5.5 + state.speed * 0.5);
   // proximidade: 1 = colada atrás, 0 = ficou pra trás (sai por baixo da tela)
   let near = state.jaguarDur > 0 ? Math.pow(Math.max(0, Math.min(1, state.jaguar / state.jaguarDur)), 0.7) : 0;
   let targetX = state.laneX * 0.55 + 0.95; // do ladinho, pra cabeça aparecer
   let z = 6.9 - near * 4.1, y = -0.85 * (1 - near), scale = 0.78 + 0.22 * near;
-  if (state.caught && state.jaguarCatch > 0) { // bote final
+  if (state.rescue > 0) { // janela de resgate: ela segura ele, colada do lado
+    targetX = state.laneX + 1.25; z = 1.9; y = 0; scale = 1.05;
+  } else if (state.caught && state.jaguarCatch > 0) { // bote final
     const p = 1 - state.jaguarCatch / 1.15;
     targetX = state.laneX; z = 2.8 - p * 1.65;
     y = Math.sin(p * Math.PI) * 0.55; scale = 1 + p * 0.18;
@@ -584,7 +681,7 @@ function updateJaguar(dt, t) {
   jaguarParts.tail.rotation.y = Math.sin(t * 3.4) * 0.35;
   jaguarParts.tail.rotation.z = Math.sin(t * 2.3) * 0.14;
   jaguarParts.head.rotation.x = galloping ? Math.sin(jaguarPhase + 0.6) * 0.08 : Math.sin(t * 1.7) * 0.05;
-  jaguarParts.head.rotation.y = state.caught ? 0.55 : Math.sin(t * 1.3) * 0.1;
+  jaguarParts.head.rotation.y = (state.caught || state.rescue > 0) ? 0.55 : Math.sin(t * 1.3) * 0.1;
   // boca abre no rugido
   const roarK = state.jaguarRoar > 0 ? Math.min(1, state.jaguarRoar / 0.35) : 0;
   jaguarParts.jaw.rotation.x = roarK * 0.62;
@@ -755,6 +852,8 @@ function startRun() {
   state.lane = 0; state.laneX = 0; state.y = 0; state.vy = 0;
   state.sliding = 0; state.invuln = 0; state.stumble = 0; state.zone = 'estrada'; state.zoneDist = 0;
   state.caught = false; state.jaguarCatch = 0; state.lastTripAt = -99; jaguarX = 0.95;
+  state.rescue = 0; els.rescue.classList.add('hidden');
+  runPhase = 0; mountK = 0; airK = 0; slideK = 0;
   state.heroes = {}; state.villains = {};
   obstacles.splice(0).forEach((o) => scene.remove(o));
   seedsArr.splice(0).forEach((o) => scene.remove(o));
@@ -768,6 +867,7 @@ function startRun() {
 }
 function endRun(caughtByJaguar) {
   state.running = false; state.over = true;
+  state.rescue = 0; els.rescue.classList.add('hidden');
   const isRecord = state.distance > state.record;
   if (isRecord) {
     state.record = Math.floor(state.distance);
@@ -815,23 +915,27 @@ window.__avatarFallback = function (name, size) {
 };
 
 function moveLane(dir) {
-  if (!state.running || state.abducted > 0 || state.caught) return;
+  if (!state.running || state.abducted > 0 || state.caught || state.rescue > 0) return;
   let next = Math.max(-1, Math.min(1, state.lane + dir));
   if (state.slippery > 0 && Math.random() < 0.45) // escorregou: vai além
     next = Math.max(-1, Math.min(1, next + dir));
   if (next !== state.lane) { state.lane = next; noise(0.12, 0.05, 900); }
 }
 function jump() {
-  if (!state.running || state.abducted > 0 || state.caught) return;
+  if (!state.running || state.abducted > 0 || state.caught || state.rescue > 0) return;
   if (state.y <= 0.01) { state.vy = 9.2; state.sliding = 0; sfx.jump(); }
 }
 function slide() {
-  if (!state.running || state.abducted > 0 || state.caught) return;
+  if (!state.running || state.abducted > 0 || state.caught || state.rescue > 0) return;
   if (state.y > 0.4) state.vy = Math.min(state.vy, -11);
   state.sliding = 0.72; sfx.slide();
 }
 function trip(ob) {
-  if (state.invuln > 0 || state.abducted > 0 || state.caught) return;
+  if (state.invuln > 0 || state.abducted > 0 || state.caught || state.rescue > 0) return;
+  if (state.capy > 0) { // montado na capivara: ela derruba e protege
+    if (ob) breakObstacle(ob);
+    return;
+  }
   if (state.shield > 0) {
     state.shield = 0; state.invuln = 1.4; sfx.shield();
     toast('🛡️ A bengala doce te salvou!');
@@ -844,7 +948,8 @@ function trip(ob) {
   state.lastTripAt = state.time;
   sfx.hit(); if (navigator.vibrate) navigator.vibrate(160);
   updateHUD();
-  if (state.lives <= 0 || chained) { catchByJaguar(); return; }
+  if (state.lives <= 0) { startRescue(); return; } // janela de espera pelo Heart Me
+  if (chained) { catchByJaguar(); return; }
   // perdeu vida: a onça volta a encostar, ameaçadora, por uns segundos
   jaguarAppear(3.8, true);
   toast('💥 Tropeçou! ' + state.lives + (state.lives === 1 ? ' vida' : ' vidas') +
@@ -855,6 +960,43 @@ function breakObstacle(ob) {
   scene.remove(ob);
   const i = obstacles.indexOf(ob); if (i >= 0) obstacles.splice(i, 1);
   sfx.breakIt();
+}
+
+// ------------------------------------------------------------- resgate
+// Acabaram as 3 vidas: NÃO acaba na hora. Abre janela de 10s com contagem
+// na tela — Heart Me da live salva (vida extra, onça recua, continua de
+// onde parou). Ninguém mandou: a onça pega e aí sim fim de jogo.
+function startRescue() {
+  state.rescue = 10;
+  state.jaguarThreat = false;
+  state.speed = Math.min(state.speed, 6);
+  if (jaguarMesh) jaguarMesh.visible = true;
+  state.jaguarRoar = 0.9;
+  sfx.jaguarRoar();
+  if (navigator.vibrate) navigator.vibrate([160, 70, 160]);
+  els.rescue.classList.remove('hidden');
+  els['rescue-count'].textContent = '10';
+  toast('💗 Manda um Heart Me pra salvar!', 3200);
+}
+function rescueWithHeartMe(item) {
+  state.rescue = 0;
+  els.rescue.classList.add('hidden');
+  state.lives = 1; // vida extra: continua correndo de onde parou
+  state.invuln = 2.5; state.stumble = 0;
+  state.speed = Math.max(state.speed, 9.5);
+  // a onça recua: fica pra trás ao longo dos próximos segundos
+  state.jaguar = 2.4; state.jaguarDur = 3.8; state.jaguarThreat = false;
+  score(state.heroes, item, GIFTS.heart_me.weight);
+  sfx.fanfare();
+  showBanner(item, false);
+  els.banner.querySelector('p').textContent = '💗 SALVOU! Vida extra — corre, Tahw!';
+  toast('💗 Heart Me salvou! +1 vida', 3000);
+  updateHUD(); renderEffects(); processQueue();
+}
+function rescueExpired() {
+  state.rescue = 0;
+  els.rescue.classList.add('hidden');
+  catchByJaguar(); // bote final e fim de jogo
 }
 
 // ------------------------------------------------------------- presentes
@@ -872,21 +1014,32 @@ function showBanner(item, queued) {
 }
 function receiveGift(ev) {
   const key = GIFTS[ev.giftKey] ? ev.giftKey : 'other';
-  const count = Math.max(1, Math.min(30, Number(ev.repeatCount || 1)));
+  let count = Math.max(1, Math.min(30, Number(ev.repeatCount || 1)));
+  let rescued = false;
+  if (state.rescue > 0 && key === 'heart_me') {
+    // janela de resgate: o primeiro Heart Me salva na hora, fora da fila;
+    // o resto do combo entra normal (efeito de sempre da lontra)
+    count -= 1; rescued = true;
+    state.chaos = Math.min(100, state.chaos + 3);
+    rescueWithHeartMe({ key, from: ev.from || 'Visitante', avatar: ev.avatar || null, uniqueId: ev.uniqueId || null });
+    if (count <= 0) { updateHUD(); renderEffects(); return; }
+  }
   for (let i = 0; i < count; i++) { // combo conta um por um
     state.queue.push({ key, from: ev.from || 'Visitante', avatar: ev.avatar || null, uniqueId: ev.uniqueId || null });
     state.chaos = Math.min(100, state.chaos + 3);
   }
-  if (state.chaos >= 100 && state.invasion <= 0) startInvasion();
+  if (state.chaos >= 100 && state.invasion <= 0 && state.rescue <= 0) startInvasion();
   updateHUD(); renderEffects();
-  const first = state.queue[state.queue.length - count];
-  const willWait = !state.running || state.active.length >= 3 ||
-    state.active.some((a) => a.key === key);
-  showBanner(first, willWait);
+  if (!rescued) {
+    const first = state.queue[state.queue.length - count];
+    const willWait = !state.running || state.rescue > 0 || state.active.length >= 3 ||
+      state.active.some((a) => a.key === key);
+    showBanner(first, willWait);
+  }
   processQueue();
 }
 function processQueue() {
-  if (!state.running) { renderEffects(); return; }
+  if (!state.running || state.rescue > 0) { renderEffects(); return; }
   let progressed = true;
   while (progressed && state.active.length < 3) {
     progressed = false;
@@ -918,7 +1071,7 @@ function applyGiftEffect(key) {
     case 'other': state.seeds += 10; break;
     case 'candy_cane': state.shield = Math.max(state.shield, 7); toast('🍬 Escudo da bengala doce!'); break;
     case 'perfume': state.boost = 6; state.invuln = Math.max(state.invuln, 2); toast('🌸 Fôlego extra!'); break;
-    case 'capybara': state.capy = 10; capyMesh.visible = true; toast('🦫 A capivara corre com você!'); break;
+    case 'capybara': state.capy = 10; capyMesh.visible = true; toast('🦫 Monta na capivara! Ela derruba tudo por 10s'); break;
     case 'heart_me':
       if (state.lives < 3) { state.lives += 1; toast('🦦 A lontra trouxe uma vida!'); }
       else { state.seeds += 30; toast('🦦 Lontra trouxe 30 sementes!'); }
@@ -980,7 +1133,7 @@ function renderEffects() {
   }).join('');
 }
 function shootArrow() {
-  if (state.bow <= 0 || !state.running) return;
+  if (state.bow <= 0 || !state.running || state.rescue > 0) return;
   const target = obstacles
     .filter((o) => o.position.z < -3 && o.position.z > -70 && o.userData.type !== 'mud')
     .sort((a, b) => b.position.z - a.position.z)[0];
@@ -1035,9 +1188,19 @@ function tick(now) {
   pollGamepad();
 
   if (state.running) {
-    state.time += dt;
+    if (state.rescue <= 0) state.time += dt; // relógio para na janela de resgate
     const abducted = state.abducted > 0;
-    if (state.caught) { // bote da onça: corrida freia até parar
+    if (state.rescue > 0) { // janela de espera: mundo freia, contagem na tela
+      state.speed = Math.max(0, state.speed - dt * 14);
+      state.distance += state.speed * dt * 0.62;
+      state.rescue -= dt;
+      const left = Math.max(0, Math.ceil(state.rescue));
+      if (els['rescue-count'].textContent !== String(left)) {
+        els['rescue-count'].textContent = String(left);
+        if (left > 0 && left <= 3) tone(520, 0.16, 'sine', 0.16, 380); // coração apertando
+      }
+      if (state.rescue <= 0) rescueExpired();
+    } else if (state.caught) { // bote da onça: corrida freia até parar
       state.speed = Math.max(0, state.speed - dt * 16);
       state.distance += state.speed * dt * 0.62;
       if (state.jaguarCatch > 0) {
@@ -1060,17 +1223,17 @@ function tick(now) {
       state.zoneDist += state.speed * dt * 0.62;
       if (state.zoneDist > 260) setZone(state.zone === 'estrada' ? 'mata' : 'estrada');
     }
-    // timers de efeito
-    ['shield','magnet','capy','slippery','rain','dark','hurricane','dino','bow','invuln','stumble','boost']
-      .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
+    // timers de efeito (congelam na janela de resgate)
+    if (state.rescue <= 0)
+      ['shield','magnet','capy','slippery','rain','dark','hurricane','dino','bow','invuln','stumble','boost']
+        .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
     if (state.abducted > 0) {
       state.abducted -= dt;
       if (state.abducted <= 0) { shipMesh.visible = false; state.invuln = 2; toast('🛸 A nave te devolveu!'); }
     }
-    if (state.capy <= 0) capyMesh.visible = false;
     if (state.dino <= 0) dinoMesh.visible = false;
     // onça fica pra trás com o tempo (pausa se a nave do corgi levou ele)
-    if (state.jaguar > 0 && !abducted && !state.caught) {
+    if (state.jaguar > 0 && !abducted && !state.caught && state.rescue <= 0) {
       state.jaguar -= dt;
       if (state.jaguar <= 0) { state.jaguar = 0; state.jaguarThreat = false; }
     }
@@ -1078,16 +1241,16 @@ function tick(now) {
     const before = state.active.length;
     state.active = state.active.filter((a) => a.endsAt > state.time);
     if (state.active.length !== before) processQueue(); else if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) renderEffects();
-    if (state.invasion > 0) {
+    if (state.invasion > 0 && state.rescue <= 0) {
       state.invasion -= dt;
       if (state.invasion <= 0) { state.chaos = 0; state.invasionKind += 1; }
     }
     // furacão empurra de faixa
-    if (state.hurricane > 0 && !state.caught && Math.random() < dt * 0.55) moveLane(Math.random() < 0.5 ? -1 : 1);
+    if (state.hurricane > 0 && !state.caught && state.rescue <= 0 && Math.random() < dt * 0.55) moveLane(Math.random() < 0.5 ? -1 : 1);
     // dino morde de vez em quando
-    if (state.dino > 0 && !state.caught && Math.random() < dt * 0.22 && state.y <= 0.01) trip(null);
+    if (state.dino > 0 && !state.caught && state.rescue <= 0 && Math.random() < dt * 0.22 && state.y <= 0.01) trip(null);
     // spawn
-    if (!abducted && !state.caught) {
+    if (!abducted && !state.caught && state.rescue <= 0) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         // espaçamento em metros: continua justo mesmo correndo muito
@@ -1117,7 +1280,7 @@ function tick(now) {
     }
     c.position.x = c.userData.baseX + curveOffset(c.position.z) * 0.55;
   }
-  // personagem
+  // personagem: pernas e braços animados de verdade (recortes da arte)
   const laneSpeed = (state.slippery > 0 ? 7 : 11) + Math.max(0, state.speed - 16) * 0.14;
   state.laneX += (LANES[state.lane + 1] - state.laneX) * Math.min(1, dt * laneSpeed);
   if (state.y > 0 || state.vy > 0) {
@@ -1125,7 +1288,6 @@ function tick(now) {
     if (state.y <= 0) { state.y = 0; state.vy = 0; noise(0.1, 0.05, 500); }
   }
   if (state.sliding > 0) state.sliding -= dt;
-  const bob = state.running && state.y === 0 && state.sliding <= 0 ? Math.abs(Math.sin(t * 11)) * 0.14 : 0;
   let liftY = 0;
   if (state.abducted > 0) { // sobe pro feixe, some com a nave, volta
     const p = 1 - state.abducted / 9;
@@ -1133,23 +1295,104 @@ function tick(now) {
     shipMesh.position.set(state.laneX + curveOffset(-2.5), 6.4 + Math.sin(t * 2) * 0.2, -2.5);
     runner.rotation.y += dt * 5;
   } else runner.rotation.y = (LANES[state.lane + 1] - state.laneX) * -0.14 + curveYaw(-6);
-  runner.position.set(state.laneX, state.y + bob + liftY, 0);
-  const slideK = state.sliding > 0 ? 0.52 : 1;
-  runnerSprite.scale.set(1, slideK, 1);
-  runnerSprite.position.y = 1.22 * slideK;
-  // corpo inclina pra dentro da curva (e balança correndo)
-  const curveLean = state.curve * 0.24 * Math.min(1, state.speed / 24);
-  runnerSprite.rotation.z = Math.sin(t * 11) * (state.running && state.y === 0 ? 0.045 : 0) +
-    (state.stumble > 0 ? Math.sin(t * 30) * 0.16 : 0) - curveLean;
-  runner.visible = !(state.invuln > 0 && state.abducted <= 0 && !state.caught && Math.floor(t * 9) % 2 === 0);
-  const shadow = runner.getObjectByName('shadow');
-  if (shadow) { shadow.position.y = 0.03 - runner.position.y; const s = Math.max(0.4, 1 - state.y * 0.18); shadow.scale.set(s, s, 1); }
+  runner.position.set(state.laneX, state.y + liftY, 0);
 
-  // companheiros
+  // ritmo da passada acompanha a velocidade (mais rápido = passada mais rápida)
+  const grounded = state.y <= 0.01;
+  const runningNow = state.running && grounded && state.sliding <= 0 &&
+    state.abducted <= 0 && !state.caught && state.rescue <= 0;
+  if (runningNow) runPhase += dt * (7.5 + state.speed * 0.34);
+  const smooth = (cur, target, rate) => cur + (target - cur) * Math.min(1, dt * rate);
+  runAmp = smooth(runAmp, runningNow ? 1 : 0, 7);
+  airK = smooth(airK, grounded ? 0 : 1, 11);
+  slideK = smooth(slideK, state.sliding > 0 && grounded ? 1 : 0, 13);
+  // montaria: sobe na capivara e desce com transição suave
+  const mountTarget = state.capy > 0 && state.abducted <= 0 && !state.caught && state.rescue <= 0 ? 1 : 0;
+  mountK = smooth(mountK, mountTarget, 3.6);
+  if (mountK < 0.02 && mountTarget === 0) mountK = 0;
+  if (capyMesh.visible || mountK > 0) capyPhase += dt * (5.5 + state.speed * 0.42);
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const sw = Math.sin(runPhase) * runAmp, sw2 = Math.sin(runPhase + Math.PI) * runAmp;
+  // corrida: perna pra frente, braço do mesmo lado pra trás (e vice-versa)
+  let legLX = sw * 0.92, legRX = sw2 * 0.92;
+  let armLX = sw2 * 0.78, armRX = sw * 0.78;
+  let legLZ = 0.03, legRZ = -0.03;
+  let armLZ = -0.06 + sw * 0.07 + Math.sin(t * 1.8) * 0.03 * (1 - runAmp);
+  let armRZ = 0.06 + sw2 * 0.07 - Math.sin(t * 1.8) * 0.03 * (1 - runAmp);
+  let legLScale = 1 - Math.max(0, sw) * 0.15, legRScale = 1 - Math.max(0, sw2) * 0.15;
+  // pulo: uma perna recolhida pra frente, outra esticada atrás, braços pra cima
+  const rising = state.vy > 0;
+  legLX = lerp(legLX, rising ? 1.0 : 0.5, airK);
+  legRX = lerp(legRX, rising ? -0.55 : 0.25, airK);
+  legLScale = lerp(legLScale, 0.78, airK); legRScale = lerp(legRScale, 0.94, airK);
+  armLX = lerp(armLX, 0.35, airK); armRX = lerp(armRX, 0.35, airK);
+  armLZ = lerp(armLZ, -0.85, airK); armRZ = lerp(armRZ, 0.85, airK);
+  // deslize: pernas esticadas pra frente, corpo reclinado, braços pra trás
+  legLX = lerp(legLX, 0.65, slideK); legRX = lerp(legRX, 0.55, slideK);
+  armLX = lerp(armLX, -0.75, slideK); armRX = lerp(armRX, -0.75, slideK);
+  armLZ = lerp(armLZ, -0.4, slideK); armRZ = lerp(armRZ, 0.4, slideK);
+  // montado na capivara: pernas abertas balançando dos lados, mãos segurando
+  legLX = lerp(legLX, Math.sin(capyPhase) * 0.16, mountK);
+  legRX = lerp(legRX, Math.sin(capyPhase + Math.PI) * 0.16, mountK);
+  legLZ = lerp(legLZ, 0.7, mountK); legRZ = lerp(legRZ, -0.7, mountK);
+  legLScale = lerp(legLScale, 0.92, mountK); legRScale = lerp(legRScale, 0.92, mountK);
+  armLX = lerp(armLX, 0.62, mountK); armRX = lerp(armRX, 0.62, mountK);
+  armLZ = lerp(armLZ, 0.2, mountK); armRZ = lerp(armRZ, -0.2, mountK);
+  // resgate/bote: braços pra cima pedindo socorro, pernas chutando
+  const panicK = state.rescue > 0 || state.caught ? 1 : 0;
+  if (panicK) {
+    armLZ = -1.15 + Math.sin(t * 13) * 0.3; armRZ = 1.15 - Math.sin(t * 13) * 0.3;
+    armLX = 0.25; armRX = 0.25;
+    legLX = Math.sin(t * 15) * 0.45; legRX = Math.sin(t * 15 + Math.PI) * 0.45;
+  }
+  if (state.stumble > 0 && !panicK) { // tropeço: braços se debatendo
+    armLZ += Math.sin(t * 26) * 0.4; armRZ -= Math.sin(t * 26) * 0.4;
+  }
+  if (runnerParts.legL) {
+    runnerParts.legL.rotation.set(legLX, 0, legLZ); runnerParts.legL.scale.y = legLScale;
+    runnerParts.legR.rotation.set(legRX, 0, legRZ); runnerParts.legR.scale.y = legRScale;
+    runnerParts.armL.rotation.set(armLX, 0, armLZ);
+    runnerParts.armR.rotation.set(armRX, 0, armRZ);
+    runnerParts.body.rotation.z = Math.sin(runPhase) * 0.035 * runAmp;
+    runnerParts.body.rotation.x = -0.05 * runAmp + mountK * Math.sin(capyPhase) * 0.04;
+  }
+  // corpo: quica no ritmo da passada, inclina na curva e pra frente
+  const curveLean = state.curve * 0.24 * Math.min(1, state.speed / 24);
+  const gallopBob = Math.abs(Math.sin(capyPhase)) * 0.07 * mountK;
+  runnerPose.position.y = Math.abs(Math.sin(runPhase)) * 0.09 * runAmp * (1 - mountK) +
+    mountK * 0.68 + Math.sin(mountK * Math.PI) * 0.16 + gallopBob - slideK * 0.34;
+  runnerPose.rotation.z = Math.sin(runPhase) * 0.045 * runAmp - curveLean +
+    (state.stumble > 0 ? Math.sin(t * 30) * 0.13 : 0);
+  runnerPose.rotation.x = -0.09 * runAmp - airK * 0.06 + slideK * 0.78 + mountK * 0.04;
+  runner.visible = !(state.invuln > 0 && state.abducted <= 0 && !state.caught &&
+    state.rescue <= 0 && Math.floor(t * 9) % 2 === 0);
+  const shadow = runner.getObjectByName('shadow');
+  if (shadow) {
+    shadow.position.y = 0.03 - runner.position.y;
+    const s = Math.max(0.4, 1 - state.y * 0.18) * (1 + mountK * 0.7);
+    shadow.scale.set(s, s * (1 + mountK * 0.8), 1);
+  }
+
+  // capivara de montaria: entra galopando, ele monta, ela derruba tudo;
+  // no fim dos 10s ela sai de lado e ele desce correndo
+  capyMesh.visible = mountK > 0.02;
   if (capyMesh.visible) {
-    capyMesh.position.set(state.laneX + 1.7, Math.abs(Math.sin(t * 10)) * 0.12, 0.4);
-    capyMesh.rotation.y = Math.sin(t * 3) * 0.08 + curveYaw(-6);
-    capyMesh.rotation.z = -state.curve * 0.12;
+    const enter = 1 - mountK;
+    capyMesh.position.set(state.laneX + enter * 2.6,
+      state.y * 0.92 + Math.abs(Math.sin(capyPhase)) * 0.06, 0.25 + enter * 3.2);
+    capyMesh.rotation.y = curveYaw(-6) + enter * -0.35;
+    capyMesh.rotation.z = -state.curve * 0.14 * Math.min(1, state.speed / 24);
+    capyParts.body.position.y = Math.abs(Math.sin(capyPhase)) * 0.07;
+    capyParts.body.rotation.x = Math.sin(capyPhase) * 0.045 - slideK * 0.25;
+    capyParts.body.scale.y = 1 - slideK * 0.35;
+    capyParts.head.rotation.x = Math.sin(capyPhase + 0.7) * 0.09;
+    capyParts.head.rotation.y = Math.sin(t * 1.6) * 0.08;
+    capyParts.legs.forEach((l) => {
+      l.pivot.rotation.x = Math.sin(capyPhase + l.phase) * 0.8;
+      l.lower.rotation.x = Math.max(0, Math.sin(capyPhase + l.phase + 0.9)) * 0.85;
+    });
+    const capyShadow = capyMesh.getObjectByName('capy-shadow');
+    if (capyShadow) capyShadow.position.y = 0.03 - capyMesh.position.y;
   }
   if (dinoMesh.visible) dinoMesh.position.set(state.laneX * 0.7, Math.abs(Math.sin(t * 8)) * 0.16, 3.6);
   updateJaguar(dt, t);
@@ -1168,10 +1411,13 @@ function tick(now) {
     o.position.z += move;
     placeOnTrack(o);
     if (o.userData.type === 'animal') o.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.12;
-    // capivara derruba o que estiver na frente
-    if (state.capy > 0 && o.position.z > -7 && o.position.z < -2 &&
-        Math.abs(o.userData.baseX - (state.laneX + 1.7)) < 2.6 && o.userData.type !== 'mud') {
-      breakObstacle(o); toast('🦫 A capivara derrubou!', 1200); continue;
+    // montado na capivara: ela derruba TUDO na faixa dele (tronco, pedra,
+    // galho, lama, banana e até bicho da invasão) e protege do tropeço
+    if (state.capy > 0 && o.position.z > -8 && o.position.z < 0.9 &&
+        Math.abs(o.userData.baseX - state.laneX) < 1.25) {
+      breakObstacle(o);
+      if (t - lastCapyToast > 2.5) { lastCapyToast = t; toast('🦫 A capivara derrubou tudo!', 1300); }
+      continue;
     }
     if (o.position.z > 7) { scene.remove(o); obstacles.splice(i, 1); continue; }
     if (state.running && !o.userData.hit && Math.abs(o.position.z) < 0.75 &&
