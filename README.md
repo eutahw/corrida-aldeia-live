@@ -59,9 +59,11 @@ transparente funciona melhor).
 
 Mesmo sistema do jogo de pesca: **máx. 3 efeitos ativos**, fila visível,
 combo conta **um por um** (cada um só começa quando o anterior acaba),
-presente guardado continua na próxima corrida, fotinha de quem mandou em
-círculo no banner, e tela de fim com **herói x vilão** (top 5 de quem
-ajudou e de quem atrapalhou).
+presente guardado continua na próxima corrida e tela de fim com
+**herói x vilão** (top 5 de quem ajudou e de quem atrapalhou). A
+mensagem do presente (disparando ou na fila) aparece num quadradinho
+de vidro fosco ao lado da pista, fora do centro, com fundo translúcido
+e desfocado, fotinha circular e nome de quem mandou por cima.
 
 **Ajudam:** GG (+20 sementes) · Bengala Doce (escudo 7s) · Perfume
 (fôlego/velocidade) · Capivara (**ele monta na capivara por 10s**:
