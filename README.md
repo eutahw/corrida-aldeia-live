@@ -91,7 +91,7 @@ tropeço) · Heart Me (lontra traz vida extra + ímã de mangas por 5s;
 na janela de resgate de 10s, salva a corrida).
 
 **Atrapalham:** Rosa (o macaco aparece pendurado no cipó do lado esquerdo da pista — a notificação do presente fica à direita — e joga cascas de banana na pista, uma por uma) · Amo você (pista
-escorregadia por 5s) · Mãos fazendo coração (pássaros tampam a visão) · Mini
+escorregadia por 5s) · Mãos fazendo coração (**câmera em primeira pessoa por 8s**: visão pelos olhos do corredor, braços balançando e pontas do cocar azul nas bordas da tela, transição suave entrando e saindo; troca de faixa, pulo e deslize continuam funcionando) · Mini
 Dino (persegue e faz tropeçar) · Donut (lama na pista) · Chapéu e
 Bigode (furacão empurra de faixa) · Super GG (arco e flecha: toque pra
 acertar obstáculos) · Coqueiro (terremoto: a tela treme por 15s, difícil de desviar) · Corgi (a nave
