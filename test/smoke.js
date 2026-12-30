@@ -46,6 +46,21 @@ assert(game.includes('state.jaguarThreat && state.jaguar > 0'), 'tropeçar de no
 assert(game.includes('function catchByJaguar') && game.includes('A onça te pegou'), 'bote final da onça');
 assert(game.includes('sfx.jaguarRoar'), 'rugido da onça');
 assert(html.includes('A onça tá atrás de você'), 'tela inicial conta da onça');
+// pernas e braços animados (recortes da arte)
+assert(game.includes('runnerParts') && game.includes('destination-out'), 'personagem recortado em partes');
+assert(game.includes('runPhase += dt * (7.5 + state.speed * 0.34)'), 'passada acompanha a velocidade');
+assert(game.includes('legLX = sw * 0.92') && game.includes('armLX = sw2 * 0.78'), 'perna e braço contrários balançando');
+// capivara de montaria
+assert(game.includes('monta na capivara por 10s'), 'capivara é montaria por 10s');
+assert(game.includes('mountK') && game.includes('capyParts.legs'), 'montaria com galope animado');
+assert(game.includes("state.capy > 0 && o.position.z > -8"), 'capivara derruba tudo na faixa');
+assert(game.includes('montado na capivara: ela derruba e protege'), 'montado não tropeça');
+// janela de resgate com Heart Me
+assert(game.includes('function startRescue') && game.includes('state.rescue = 10'), 'janela de resgate de 10s');
+assert(game.includes("state.rescue > 0 && key === 'heart_me'"), 'Heart Me salva na janela');
+assert(game.includes('function rescueWithHeartMe') && game.includes('state.lives = 1'), 'resgate dá vida extra');
+assert(game.includes('function rescueExpired') && game.includes('catchByJaguar(); // bote final'), 'sem Heart Me, onça pega');
+assert(html.includes('Manda um Heart Me pra salvar!') && html.includes('rescue-count'), 'contagem do resgate na tela');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
