@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Corrida na Aldeia — jogo da live</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+  <div id="vignette"></div>
+  <div id="rain"></div>
+  <div id="birds"></div>
+  <div id="dark"></div>
+
+  <header id="hud">
+    <div class="hud-box"><span class="hud-label">DISTÂNCIA</span><strong id="distance">0 m</strong></div>
+    <div class="hud-box"><span class="hud-label">TEMPO</span><strong id="timer">0:00</strong></div>
+    <div class="hud-box"><span class="hud-label">SEMENTES</span><strong id="seeds">🌰 0</strong></div>
+    <div class="hud-box"><span class="hud-label">VIDAS</span><strong id="lives">❤️❤️❤️</strong></div>
+    <div class="hud-box record"><span class="hud-label">RECORDE</span><strong id="record">0 m</strong></div>
+  </header>
+
+  <div id="status"><span id="status-dot"></span><span id="status-text">Procurando a live...</span></div>
+  <div id="chaos"><span>CAOS DA MATA</span><div id="chaos-bar"><div id="chaos-fill"></div></div><strong id="chaos-pct">0%</strong></div>
+  <div id="effects"><div id="effects-title">EFEITOS NA CORRIDA <span id="effects-count">0/3</span></div><div id="effects-list"></div><div id="queue-list"></div></div>
+  <div id="gift-ticker"><div id="gift-ticker-track"></div></div>
+  <div id="banner" class="hidden"></div>
+  <div id="toast" class="hidden"></div>
+  <div id="shield-badge" class="hidden">🛡️ ESCUDO <span id="shield-time"></span></div>
+  <div id="bow-badge" class="hidden">🏹 TOQUE PRA ATIRAR <span id="bow-time"></span></div>
+
+  <section id="start-screen" class="overlay">
+    <div class="card">
+      <div class="grafismo">◆ ▲ ◆ ▲ ◆</div>
+      <h1>🏃 Corrida na Aldeia</h1>
+      <p class="subtitle">Corre pela trilha, desvia dos troncos e bate seu recorde!<br>A galera da live ajuda ou atrapalha com presentes.</p>
+      <div class="how">
+        <span>⬅️➡️ desliza: troca de faixa</span><span>⬆️ desliza: pula</span><span>⬇️ desliza: abaixa</span>
+      </div>
+      <p class="anyone">Qualquer pessoa pode jogar! Coloque seu @ do TikTok pra os presentes da sua live entrarem no jogo</p>
+      <div class="account-row">
+        <input id="account" type="text" placeholder="@ da live" autocomplete="off" autocapitalize="none">
+        <button id="account-use">Usar</button>
+      </div>
+      <div class="account-row small">
+        <button id="account-main">Conta principal</button>
+        <button id="account-test">Conta de teste</button>
+        <button id="sound-toggle">Som: sim</button>
+        <button id="fullscreen">⛶ Tela cheia</button>
+      </div>
+      <button id="start-btn" class="big-btn">▶ CORRER!</button>
+      <div id="rules"></div>
+    </div>
+  </section>
+
+  <section id="end-screen" class="overlay hidden">
+    <div class="card wide">
+      <h1 id="end-title">Fim da corrida!</h1>
+      <div id="end-stats"></div>
+      <div id="hero-villain"></div>
+      <button id="again-btn" class="big-btn">▶ CORRER DE NOVO</button>
+    </div>
+  </section>
+
+  <aside id="test-panel" class="hidden">
+    <h2>Painel de teste <button id="test-close">✕</button></h2>
+    <p>Presentes de mentira, pra testar sem live.</p>
+    <h3>💚 Ajudam</h3><div id="test-help" class="test-grid"></div>
+    <h3>😈 Atrapalham</h3><div id="test-harm" class="test-grid"></div>
+  </aside>
+  <div id="hold-zone" title=""></div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
