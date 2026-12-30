@@ -20,9 +20,9 @@ const GIFTS = {
   candy_cane:   { name:'Bengala Doce', coins:1, help:true, dur:7, emoji:'🍬', desc:'escudo contra tropeço por 7s', weight:10 },
   perfume:      { name:'Perfume', coins:20, help:true, dur:6, emoji:'🌸', desc:'fôlego: velocidade extra sem tropeçar', weight:20 },
   capybara:     { name:'Capivara', coins:30, help:true, dur:10, img:'img/capybara.png', desc:'monta na capivara por 10s: ela derruba tudo', weight:60 },
-  heart_me:     { name:'Heart Me', coins:1, help:true, dur:8, emoji:'💗', desc:'lontra traz vida extra e ímã · salva no resgate', weight:50 },
+  heart_me:     { name:'Heart Me', coins:1, help:true, dur:5, emoji:'💗', desc:'lontra traz vida extra e ímã por 5s · salva no resgate', weight:50 },
   rose:         { name:'Rosa', coins:1, help:false, dur:5, img:'img/rose.png', desc:'macaco joga cascas de banana na pista', weight:15 },
-  love_you:     { name:'Amo você', coins:1, help:false, dur:10, emoji:'💕', desc:'pista escorregadia por 10s', weight:10 },
+  love_you:     { name:'Amo você', coins:1, help:false, dur:5, emoji:'💕', desc:'pista escorregadia por 5s', weight:10 },
   heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:6, emoji:'🫶', desc:'pássaros tampam a visão', weight:25 },
   mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:8, img:'img/mini_dino.png', desc:'dino persegue e faz tropeçar', weight:30 },
   donut:        { name:'Donut', coins:30, help:false, dur:10, img:'img/donut.png', desc:'lama escorregadia na pista', weight:30 },
@@ -1259,11 +1259,11 @@ function applyGiftEffect(key) {
     case 'heart_me':
       if (state.lives < 3) { state.lives += 1; toast('🦦 A lontra trouxe uma vida!'); }
       else { state.seeds += 30; toast('🦦 Lontra trouxe 30 sementes!'); }
-      state.magnet = 8; break;
+      state.magnet = 5; break;
     case 'rose':
       for (let i = 0; i < 5; i++) spawnObstacle('banana', Math.floor(Math.random() * 3) - 1, -55 - i * 9);
       toast('🐵 O macaco jogou cascas de banana!'); break;
-    case 'love_you': state.slippery = 10; toast('💕 Pista escorregadia!'); break;
+    case 'love_you': state.slippery = 5; toast('💕 Pista escorregadia por 5s!'); break;
     case 'heart_hands': spawnBirds(); break;
     case 'mini_dino': state.dino = 8; dinoMesh.visible = true; sfx.roar(); toast('🦖 O dino tá atrás de você!'); break;
     case 'donut':
