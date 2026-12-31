@@ -124,6 +124,34 @@ const amb = {
   built:false, gain:null, filter:null, birdTimer:2.2, drumTimer:0.4,
   beat:0, refresh:0
 };
+// ---- música ambiente do Tahw ("Rios de Ouro", arquivo que ele mandou):
+// toca em loop durante a corrida com volume BAIXO, pra não atrapalhar os
+// sons dos presentes nem a live. Fade in/out suave; respeita Som sim/não.
+const MUSIC_VOL = 0.16; // teto do volume da música (bem baixinho)
+let musicEl = null, musicVol = 0;
+function ensureMusic() {
+  if (musicEl) return musicEl;
+  try {
+    musicEl = new Audio('audio/rios-de-ouro.mp3');
+    musicEl.loop = true; musicEl.preload = 'auto'; musicEl.volume = 0;
+  } catch (e) { musicEl = null; }
+  return musicEl;
+}
+function updateMusic(dt) {
+  const playing = state.running && !state.over && state.sound && AC;
+  const ducked = state.rescue > 0 || state.caught || state.corgiReturn > 0;
+  const target = !playing ? 0 : ducked ? MUSIC_VOL * 0.35 : MUSIC_VOL;
+  musicVol += (target - musicVol) * Math.min(1, dt * 1.6); // fade suave
+  if (musicVol < 0.001 && target === 0) musicVol = 0;
+  if (target > 0) {
+    const el = ensureMusic();
+    if (el && el.paused) { const p = el.play(); if (p && p.catch) p.catch(() => {}); }
+  }
+  if (musicEl) {
+    musicEl.volume = Math.max(0, Math.min(1, musicVol));
+    if (musicVol === 0 && !musicEl.paused) musicEl.pause();
+  }
+}
 function buildAmbient() {
   if (!AC || amb.built) return;
   amb.built = true;
@@ -207,6 +235,7 @@ function stopAmbient() { // telas de fim/início e botão Som: não -> silêncio
   amb.gain.gain.setTargetAtTime(0, AC.currentTime, 0.25);
 }
 function updateAmbient(dt) {
+  updateMusic(dt); // música do Tahw em loop baixinho (fade in/out)
   if (!state.sound) { stopAmbient(); return; }
   if (!AC) return; // destrava no primeiro toque (ensureAudio), como os outros
   buildAmbient();
@@ -215,7 +244,8 @@ function updateAmbient(dt) {
   amb.refresh -= dt;
   if (amb.refresh <= 0) { // volume/filtro suaves, sem encher a automação
     amb.refresh = 0.25;
-    const target = !playing ? 0 : ducked ? 0.3 : 1; // abaixa no resgate/bote/nave
+    // mata bem baixinha por baixo da música; abaixa mais no resgate/bote/nave
+    const target = !playing ? 0 : ducked ? 0.1 : 0.32;
     amb.gain.gain.setTargetAtTime(target, AC.currentTime, 0.4);
     // mata fechada = som abafado/fechado; estrada da aldeia = som aberto
     amb.filter.frequency.setTargetAtTime(
@@ -229,12 +259,8 @@ function updateAmbient(dt) {
       ? 2.4 + Math.random() * 3.6   // na mata canta mais seguido (e abafado)
       : 3.5 + Math.random() * 4.5;
   }
-  amb.drumTimer -= dt;
-  if (amb.drumTimer <= 0) {
-    drumBeat();
-    // ritmo acompanha a corrida: ~0,58s por batida no começo, ~0,34s no teto
-    amb.drumTimer = Math.max(0.34, 0.58 - Math.max(0, state.speed - 12.5) * 0.008);
-  }
+  // sem tamborzinho: quem marca o ritmo agora é a música do Tahw,
+  // o tambor brigava com ela. Ficam passarinhos + riozinho bem baixinhos.
 }
 
 const sfx = {
@@ -3070,7 +3096,7 @@ function tick(now) {
   clock.last = now;
   const t = now / 1000;
   pollGamepad();
-  updateAmbient(dt); // mata: passarinhos, riozinho/vento e tamborzinho
+  updateAmbient(dt); // música do Tahw + mata baixinha (passarinhos/riozinho)
   // terremoto do coqueiro: intensidade da tremedeira (suaviza no finalzinho)
   const quakeK = state.quake > 0 && state.running && state.rescue <= 0
     ? Math.min(1, state.quake / 1.6) : 0;

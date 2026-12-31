@@ -51,18 +51,18 @@ ajudam ou atrapalham.
   e dos lados, dando dimensão de movimento. Entram e saem com fade e
   reciclam lá no fundo (14 planos com a mesma textura, sem pesar); na
   mata fechada elas escurecem junto com o céu.
-- **Som ambiente marcante da mata** (gerado por WebAudio, sem arquivo
-  externo): durante a corrida, **passarinhos cantando de vez em
-  quando** (cada canto um motivo diferente, de um lado ou do outro),
-  **riozinho e vento nas folhas** suaves ao fundo e um **tamborzinho
-  leve marcando o ritmo** (tum grave no tempo, tá agudo e chocalho de
-  sementes), que **acelera um pouco conforme a velocidade** da corrida
-  sobe. Na **mata fechada** o som fica **abafado/fechado** (filtro
-  lowpass) e os passarinhos cantam mais seguido; na **estrada da
-  aldeia** abre de novo. Volume baixo pra não tampar os sons dos
-  presentes, respeita o botão **Som: sim/não**, destrava no primeiro
-  toque como os outros sons, abaixa na janela de resgate/bote da
-  onça/nave do corgi e **para com fade na tela de fim**.
+- **Música ambiente do Tahw** ("Rios de Ouro", arquivo que ele mandou,
+  em `public/audio/rios-de-ouro.mp3`, otimizado pra ~128 kbps): toca
+  **em loop durante a corrida com volume bem baixo**, pra não
+  atrapalhar os sons dos presentes nem a live, com **fade in/out**
+  suave. Por baixo dela fica o **som da mata bem baixinho** (gerado
+  por WebAudio): **passarinhos cantando de vez em quando** e
+  **riozinho/vento nas folhas** — o tamborzinho saiu pra não brigar
+  com a música. Na **mata fechada** a mata fica **abafada** (filtro
+  lowpass); na **estrada da aldeia** abre de novo. Respeita o botão
+  **Som: sim/não**, destrava no primeiro toque, abaixa na janela de
+  resgate/bote da onça/nave do corgi e **para com fade na tela de
+  fim**.
 - **Horizonte fechado**: cordilheira de **montanhas lá ao fundo** (dois
   planos desenhados em canvas, cristas azuladas com névoa pintada) +
   faixa de mata em silhueta fechando o fundo da pista + fileiras de
