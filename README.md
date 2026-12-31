@@ -134,8 +134,13 @@ corredor pra cima e ele **voa por uns 7 segundos pegando mangas no
 céu** (trilha de mangas na altura do voo, troca de faixa continua
 valendo), **invencível** — os obstáculos passam embaixo. Depois desce
 suave e a corrida continua sem perder distância nem tempo.
-Compartilhou de novo voando (ou fora da corrida): entra na **fila** e
-a próxima arara só vem quando o voo anterior acaba. A mensagem aparece
+Compartilhou de novo voando (ou fora da corrida): entra na **fila**
+(no máximo **3 araras esperando**) e a próxima só vem quando o voo
+anterior acaba. **Trava anti-spam:** a mesma pessoa só chama arara
+**1 vez a cada 2 minutos** — compartilhar de novo nesse tempo é
+ignorado, sem mensagem repetida e sem renovar o tempo; pessoas
+diferentes continuam valendo normal, e fila cheia também ignora sem
+gastar o cooldown da pessoa. A mensagem aparece
 no mesmo quadradinho fosco ("fulano compartilhou a live!"), quem
 compartilha pontua como herói, e tem botão **Compartilhar** no painel
 de teste escondido pra testar sem live. O servidor repassa o evento
