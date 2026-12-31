@@ -17,7 +17,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#79c7e3;font-family:sy
 #chaos{position:absolute;top:calc(env(safe-area-inset-top,0px) + 98px);left:10px;z-index:10;display:flex;align-items:center;gap:7px;background:rgba(0,0,0,.5);padding:5px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.5px;pointer-events:none}
 #chaos-bar{width:90px;height:10px;background:rgba(255,255,255,.25);border-radius:99px;overflow:hidden}
 #chaos-fill{height:100%;width:0;background:linear-gradient(90deg,#ffb703,#fb8500,#e63946);transition:width .3s}
-#effects{position:absolute;top:calc(env(safe-area-inset-top,0px) + 132px);left:10px;z-index:10;background:rgba(0,0,0,.45);border-radius:14px;padding:7px 10px;font-size:12px;max-width:230px;pointer-events:none}
+#likes{position:absolute;top:calc(env(safe-area-inset-top,0px) + 132px);left:10px;z-index:10;display:flex;align-items:center;gap:7px;background:rgba(0,0,0,.5);padding:5px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.5px;pointer-events:none}
+#likes-bar{width:90px;height:10px;background:rgba(255,255,255,.25);border-radius:99px;overflow:hidden}
+#likes-fill{height:100%;width:0;background:linear-gradient(90deg,#ff8fab,#ff4d6d,#c9184a);transition:width .3s}
+#effects{position:absolute;top:calc(env(safe-area-inset-top,0px) + 166px);left:10px;z-index:10;background:rgba(0,0,0,.45);border-radius:14px;padding:7px 10px;font-size:12px;max-width:230px;pointer-events:none}
 #effects-title{font-weight:800;font-size:11px;letter-spacing:.6px;color:#ffd166}
 .effect-row,.queue-row{display:flex;align-items:center;gap:6px;margin-top:4px}
 .effect-row img,.queue-row img{width:20px;height:20px;object-fit:contain}

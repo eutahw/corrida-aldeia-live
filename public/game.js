@@ -7,7 +7,7 @@
 const $ = (id) => document.getElementById(id);
 const els = {};
 ['game','distance','timer','seeds','lives','record','status','status-text','chaos-fill','chaos-pct',
- 'effects-list','queue-list','effects-count','banner','toast','start-screen','end-screen','end-title',
+ 'effects-list','queue-list','effects-count','banner','toast','start-screen','end-screen','end-title','likes-fill','likes-count',
  'end-stats','hero-villain','test-panel','test-help','test-harm','account','dark',
  'shield-badge','shield-time','bow-badge','bow-time','gift-ticker-track','rules','sound-toggle',
  'rescue','rescue-count'
@@ -61,8 +61,12 @@ const state = {
   // mãos fazendo coração: câmera em primeira pessoa por 11s
   firstPerson:0,
   // fogos de artifício: metros que ainda faltam empurrar pra trás
-  pushback:0
+  pushback:0,
+  // curtidas da live: barrinha até 100; bateu a meta, torcida levanta a
+  // plaquinha "VAI, TAHW!" e ele fica rapidão por 5s (sem ocupar slot)
+  likes:0, cheer:0, cheerQueue:0
 };
+const LIKE_GOAL = 100; // curtidas pra torcida entrar em ação
 const MACAW_DUR = 7; // segundos de voo da arara do compartilhar
 const LANES = [-2.2, 0, 2.2];
 let ws = null;
@@ -143,6 +147,11 @@ const sfx = {
     noise(0.09, 0.12, 900); tone(300, 0.1, 'square', 0.06, 170);
     noise(0.08, 0.09, 700, 0.13); tone(260, 0.09, 'square', 0.05, 150, 0.15);
   },
+  cheer:() => { // torcida: grito da galera + apitos de festa
+    noise(1.1, 0.13, 1400); noise(0.9, 0.09, 2200, 0.15);
+    [1560, 1760, 2090].forEach((f, i) => tone(f, 0.32, 'sine', 0.055, f * 1.12, i * 0.16));
+    [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.2, 'triangle', 0.1, null, 0.1 + i * 0.1));
+  },
   fireworks:() => { // explosão de fogos: estouro grave + estalinhos caindo
     tone(64, 0.7, 'sawtooth', 0.22, 34); noise(0.55, 0.22, 420);
     noise(0.35, 0.14, 2600, 0.08); noise(0.3, 0.1, 3200, 0.3);
@@ -168,6 +177,7 @@ let camY = 6.1; // altura suave da câmera (o tremor entra por cima, sem acumula
 let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
 const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [], mountains = [], distantTrees = [], horizonMats = [];
 const fireworkBursts = [], fireworkQueue = []; // explosões coloridas dos fogos
+const cheerSigns = []; let cheerTex = null; // plaquinhas da torcida das curtidas
 let fireworkPush = 0; // empurrão visual do corredor pra trás (1 -> 0)
 
 // ---- texturas desenhadas em canvas (bonito sem pesar: nada de arquivo)
@@ -1889,6 +1899,101 @@ function updateMacaw(dt, t) {
   if (macawParts.body) macawParts.body.position.y = Math.sin(t * 5.2) * 0.05;
 }
 
+
+// ------------------------------------------------------------- curtidas
+// A cada 100 curtidas da live a torcida levanta a plaquinha "VAI, TAHW!"
+// na beira da pista e o corredor fica rapidão (fôlego) por 5 segundos.
+// Não ocupa nenhum dos 3 slots de presente; a barrinha ❤️ zera e repete.
+// Meta batida fora da corrida (ou no resgate/bote/corgi) espera na fila
+// e dispara quando a corrida voltar.
+function canCheer() {
+  return state.running && !state.over && state.rescue <= 0 &&
+    !state.caught && state.corgiReturn <= 0;
+}
+function receiveLikes(ev) {
+  const n = Math.max(1, Math.min(1000, Math.floor(Number(ev && ev.count) || 1)));
+  state.likes += n;
+  while (state.likes >= LIKE_GOAL) {
+    state.likes -= LIKE_GOAL;
+    state.cheerQueue += 1;
+  }
+  updateHUD();
+  processCheerQueue();
+}
+function processCheerQueue() {
+  if (!canCheer() || state.cheerQueue <= 0) return;
+  state.cheerQueue -= 1;
+  startCheer();
+  // meta dupla (200+ curtidas de uma vez): a próxima entra em seguida,
+  // renovando o fôlego e levantando outra plaquinha
+  if (state.cheerQueue > 0) setTimeout(processCheerQueue, 1200);
+}
+function startCheer() {
+  state.cheer = 5;
+  state.boost = Math.max(state.boost, 5); // rapidão por 5s
+  spawnCheerSign();
+  sfx.cheer();
+  if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 120]);
+  toast('❤️ 100 curtidas! VAI, TAHW! Fôlego por 5s!', 2800);
+  renderEffects();
+}
+function cheerSignTexture() {
+  if (cheerTex) return cheerTex;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
+  const cx = cv.getContext('2d');
+  cx.fillStyle = '#fff8e7'; cx.fillRect(0, 0, 512, 256);
+  cx.strokeStyle = '#c9184a'; cx.lineWidth = 22; cx.strokeRect(11, 11, 490, 234);
+  cx.fillStyle = '#c9184a'; cx.textAlign = 'center';
+  cx.font = '900 92px system-ui, sans-serif';
+  cx.fillText('VAI, TAHW!', 256, 128);
+  cx.font = '64px system-ui, sans-serif';
+  cx.fillText('❤️ ❤️ ❤️', 256, 212);
+  cheerTex = new THREE.CanvasTexture(cv);
+  if ('colorSpace' in cheerTex) cheerTex.colorSpace = THREE.SRGBColorSpace;
+  return cheerTex;
+}
+function spawnCheerSign() {
+  if (!scene || typeof THREE === 'undefined') return;
+  const sign = new THREE.Group();
+  // torcedorzinho segurando a plaquinha na beira da pista, pulando
+  const fan = new THREE.Group();
+  const body = cyl(0.22, 0.3, 0.75, 0x2a9d3f, 0, 0.55, 0, 10); fan.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), mat(0xc68642));
+  head.position.y = 1.18; fan.add(head);
+  [-1, 1].forEach((side) => { // bracinhos pra cima segurando a placa
+    const arm = cyl(0.06, 0.06, 0.75, 0xc68642, side * 0.34, 1.25, 0, 6);
+    arm.rotation.z = side * -0.5; fan.add(arm);
+  });
+  sign.add(fan);
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.3, 1.65),
+    new THREE.MeshBasicMaterial({ map: cheerSignTexture(), side: THREE.DoubleSide }));
+  board.position.y = 2.35; sign.add(board);
+  const back = box(3.42, 1.77, 0.06, 0x8a5a2e, 0, 2.35, -0.05); sign.add(back);
+  const side = cheerSigns.length % 2 ? -1 : 1; // alterna o lado da pista
+  sign.userData = { baseX: side * 4.6, z: -30, phase: Math.random() * 6 };
+  sign.position.set(sign.userData.baseX + curveOffset(-30), 0, -30);
+  scene.add(sign);
+  cheerSigns.push(sign);
+}
+function updateCheerSigns(dt, move, t) {
+  for (let i = cheerSigns.length - 1; i >= 0; i--) {
+    const sign = cheerSigns[i];
+    sign.userData.z += move; // fica no caminho: o corredor passa por ele
+    const z = sign.userData.z;
+    sign.position.set(sign.userData.baseX + curveOffset(z),
+      Math.abs(Math.sin(t * 6 + sign.userData.phase)) * 0.22, z); // pulando de torcida
+    sign.rotation.y = curveYaw(z) + Math.sin(t * 3 + sign.userData.phase) * 0.12;
+    sign.rotation.z = Math.sin(t * 6 + sign.userData.phase) * 0.06;
+    if (z > 9) { scene.remove(sign); cheerSigns.splice(i, 1); }
+  }
+}
+function cancelCheerSigns() {
+  for (const sign of cheerSigns) scene.remove(sign);
+  cheerSigns.length = 0;
+  state.cheer = 0;
+}
+
 // ------------------------------------------------------------- corrida
 function fmtDist(m) { return m >= 1000 ? (m / 1000).toFixed(2).replace('.', ',') + ' km' : Math.floor(m) + ' m'; }
 function fmtTime(s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
@@ -1900,6 +2005,8 @@ function updateHUD() {
   els.record.textContent = fmtDist(Math.max(state.record, state.distance));
   els['chaos-fill'].style.width = state.chaos + '%';
   els['chaos-pct'].textContent = state.chaos + '%';
+  els['likes-fill'].style.width = Math.min(100, state.likes) + '%';
+  els['likes-count'].textContent = state.likes + '/' + LIKE_GOAL;
 }
 // Filas de exibição dos quadradinhos foscos do ladinho da pista:
 // presente fica 5s; aviso do jogo fica o tempo dele. Um de cada vez em
@@ -1956,6 +2063,7 @@ function startRun() {
   cancelFireworks();
   state.firstPerson = 0; firstPersonK = 0; // começa sempre atrás dele
   cancelMacawFlight(); // voo anterior não continua; a fila espera a nova corrida
+  cancelCheerSigns(); // plaquinha da corrida anterior sai; meta guardada dispara
   state.rescue = 0; els.rescue.classList.add('hidden');
   runPhase = 0; mountK = 0; airK = 0; slideK = 0;
   state.heroes = {}; state.villains = {};
@@ -1969,6 +2077,7 @@ function startRun() {
   updateHUD();
   processQueue(); // presentes guardados disparam na nova corrida
   processMacawQueue(); // compartilhamento guardado chama a arara
+  processCheerQueue(); // meta de curtidas guardada levanta a torcida
 }
 // Corgi (299): a nave levanta o corredor, leva ele de volta e solta na
 // largada — distância, tempo, mangas e vidas zeram/recomeçam, a onça
@@ -1979,6 +2088,7 @@ function startCorgiReturn() {
   cancelFireworks();
   state.firstPerson = 0; // a nave pega ele: câmera volta pra trás dele
   cancelMacawFlight(); // a nave pega ele: a arara solta e vai embora
+  cancelCheerSigns();
   state.corgiReturn = GIFTS.piranhas.dur;
   state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = true;
@@ -2021,6 +2131,7 @@ function finishCorgiReturn() {
   if (state.chaos >= 100 && state.invasion <= 0) startInvasion();
   processQueue();
   processMacawQueue();
+  processCheerQueue();
 }
 function endRun(caughtByJaguar) {
   cancelMonkeyThrow();
@@ -2028,6 +2139,7 @@ function endRun(caughtByJaguar) {
   cancelFireworks();
   state.firstPerson = 0; // sai da primeira pessoa com transição suave
   cancelMacawFlight();
+  cancelCheerSigns();
   state.running = false; state.over = true;
   state.corgiReturn = 0; state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = false;
@@ -2418,7 +2530,12 @@ function renderEffects() {
     state.macawQueue.slice(0, 3).map((person) =>
       '<div class="queue-row">' + avatarHTML(person, 20) +
       '<span>fila: 🦜 arara de ' + escapeHTML(person.from) + '</span></div>').join('');
-  els['queue-list'].innerHTML = macawRows + Object.values(grouped).slice(0, 5).map((q) => {
+  const cheerRows =
+    (state.cheer > 0
+      ? '<div class="queue-row"><span>❤️ torcida: VAI, TAHW! · ' + Math.ceil(state.cheer) + 's</span></div>' : '') +
+    (state.cheerQueue > 0
+      ? '<div class="queue-row"><span>fila: ❤️ torcida ×' + state.cheerQueue + '</span></div>' : '');
+  els['queue-list'].innerHTML = cheerRows + macawRows + Object.values(grouped).slice(0, 5).map((q) => {
     const g = GIFTS[q.key];
     return '<div class="queue-row">' + avatarHTML(q, 20) + giftIcon(g, 20) +
       '<span>fila: ' + escapeHTML(g.name) + (q.n > 1 ? ' ×' + q.n : '') + '</span></div>';
@@ -2544,7 +2661,7 @@ function tick(now) {
     }
     // timers de efeito (congelam na janela de resgate)
     if (state.rescue <= 0)
-      ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','bow','invuln','stumble','boost','firstPerson']
+      ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','bow','invuln','stumble','boost','firstPerson','cheer']
         .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
     if (state.macaw > 0 && state.rescue <= 0 && !state.caught) {
       state.macaw -= dt;
@@ -2749,6 +2866,7 @@ function tick(now) {
   updateJaguar(dt, t);
   updateMonkey(dt, t); // macaco da rosa jogando as cascas
   updateMacaw(dt, t); // arara do compartilhar voando com ele
+  updateCheerSigns(dt, move, t); // plaquinha da torcida passando na beira da pista
 
   // mundo andando: estrada E grama rolam na mesma velocidade do cenário
   // (antes só a estrada rolava e a grama ficava parada, dessincronizada).
@@ -2985,12 +3103,16 @@ function buildGiftUI() {
   };
   const shareItem = '<div class="ticker-item"><span style="font-size:50px">🦜</span><span>Compartilhar' +
     '<small>grátis · arara azul te puxa pra voar e pegar mangas no céu</small></span></div>';
-  const html = shareItem + keys.map(item).join('');
+  const likesItem = '<div class="ticker-item"><span style="font-size:50px">❤️</span><span>Curtidas' +
+    '<small>grátis · a cada 100 a torcida levanta a plaquinha VAI, TAHW! e ele fica rapidão por 5s</small></span></div>';
+  const html = shareItem + likesItem + keys.map(item).join('');
   els['gift-ticker-track'].innerHTML = html + html;
   els.rules.innerHTML =
     '<h4>🦜 Compartilhar a live</h4>' +
     '<div class="rule"><span style="font-size:22px">🦜</span><span><b>Compartilhar</b> (grátis) — ' +
     'a arara azul com o nome de quem compartilhou te puxa pra voar por 7s pegando mangas no céu</span></div>' +
+    '<div class="rule"><span style="font-size:22px">❤️</span><span><b>Curtidas</b> (grátis) — ' +
+    'a cada 100 curtidas a torcida levanta a plaquinha “VAI, TAHW!” e ele fica rapidão por 5s</span></div>' +
     '<h4>💚 Presentes que ajudam</h4>' + keys.filter((k) => GIFTS[k].help).map((k) =>
       '<div class="rule">' + giftIcon(GIFTS[k], 22) + '<span><b>' + GIFTS[k].name + '</b> (' + GIFTS[k].coins + ') — ' + GIFTS[k].desc + '</span></div>').join('') +
     '<h4>😈 Presentes que atrapalham</h4>' + keys.filter((k) => !GIFTS[k].help).map((k) =>
@@ -2998,6 +3120,8 @@ function buildGiftUI() {
   const btn = (k) => '<button data-gift="' + k + '">' + giftIcon(GIFTS[k], 28) +
     '<span>' + GIFTS[k].name + '<br><small>' + GIFTS[k].coins + ' moedas</small></span></button>';
   els['test-help'].innerHTML =
+    '<button data-likes="1"><span style="font-size:28px">❤️</span>' +
+    '<span>Curtidas +100<br><small>torcida: VAI, TAHW!</small></span></button>' +
     '<button data-share="1"><span style="font-size:28px">🦜</span>' +
     '<span>Compartilhar<br><small>arara te puxa pra voar</small></span></button>' +
     keys.filter((k) => GIFTS[k].help).map(btn).join('');
@@ -3008,6 +3132,12 @@ function buildGiftUI() {
       if (!state.running) startRun();
       receiveGift({ giftKey: b.dataset.gift, from: 'Teste', repeatCount: 1 });
     }));
+  const likesBtn = els['test-panel'].querySelector('[data-likes]');
+  if (likesBtn) likesBtn.addEventListener('click', () => {
+    ensureAudio();
+    if (!state.running) startRun();
+    receiveLikes({ count: 100 });
+  });
   const shareBtn = els['test-panel'].querySelector('[data-share]');
   if (shareBtn) shareBtn.addEventListener('click', () => {
     ensureAudio();
@@ -3044,6 +3174,7 @@ function connectWS() {
     if (data.type === 'status') setStatusUI(data.state, data.error || data.message);
     else if (data.type === 'gift') receiveGift(data);
     else if (data.type === 'share') receiveShare(data);
+    else if (data.type === 'like') receiveLikes(data);
     else if (data.type === 'follow') {
       showBanner({ key: 'heart_me', from: data.from, avatar: data.avatar }, false,
         '💚 novo seguidor na aldeia!');
