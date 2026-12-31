@@ -50,21 +50,18 @@ ajudam ou atrapalham.
   teto de 42 bem longe — rápido e tenso, mas ainda dá pra desviar
   (espaçamento dos obstáculos é em metros e a troca de faixa acelera
   junto). O campo de visão abre com a velocidade pra dar a sensação.
-- **Visual mais vivo, estilo diorama fofo** (referência que o Tahw
-  mandou): **luz suave de manhã** (sol quentinho, céu pastel em
-  degradê com sol e clarão no horizonte, exposição ACES sem estourar),
-  **canteiros de flores rosas/amarelas nas bordas da pista** e
-  **tufos de grama fofa** logo atrás (4 faixas longas desenhadas em
-  canvas que rolam com o cenário e dobram nas curvas — flores sem
-  centenas de objetos), **bambuzais ocasionais** e **placas de
-  madeira** com florzinha/grafismo na beira, **copas balançando com
-  o vento**, frutinhas/flores nas copas, **poeira e folhinhas** no ar
-  (um `Points` só) e **passarinhos** ao longe. **Profundidade de
-  campo barata**: névoa clarinha desfaz montanhas/mata distante e um
-  véu com **flores rosas desfocadas nos cantos** da tela (CSS, sem
-  pós-processamento) — fundo desfocado, pista e personagem nítidos.
-  Tudo leve, mantendo o **teto de 30 FPS** da transmissão. Na mata
-  fechada o céu e a luz escurecem junto, como antes.
+- **Visual mais bonito e vivo**: personagem maior e encorpado,
+  braços mexendo na frequência da passada, **céu em degradê azul
+  vivo com sol** e clarão quente no horizonte, cores saturadas em
+  grama/estrada/folhas, sol quente, exposição ACES sem estourar,
+  **copas balançando com o vento**, frutinhas/flores nas copas,
+  **poeira e folhinhas** no ar (um `Points` só) e **passarinhos**
+  ao longe. **Desfoque leve de fundo**: névoa na cor do céu desfaz
+  o longe, com pista e personagem nítidos. Tudo leve, mantendo o
+  **teto de 30 FPS** da transmissão. Na mata fechada o céu e a luz
+  escurecem junto, como antes. (O pacote "diorama fofo" de
+  canteiros/tufos/bambu/placa e flores desfocadas nos cantos foi
+  revertido a pedido do Tahw, que achou a textura feia.)
 - **Texturas desenhadas por código** (canvas, sem arquivo pesado):
   estrada de terra com trilhas, pedrinhas e rachaduras; grama com
   fiozinhos e florzinhas; casca e anéis nos troncos; pedra com musgo;
