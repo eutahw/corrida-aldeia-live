@@ -9,7 +9,7 @@ const els = {};
 ['game','distance','timer','seeds','lives','record','status','status-text','chaos-fill','chaos-pct',
  'effects-list','queue-list','effects-count','banner','toast','start-screen','end-screen','end-title','likes-fill','likes-count',
  'end-stats','hero-villain','test-panel','test-help','test-harm','account','dark',
- 'shield-badge','shield-time','bow-badge','bow-time','gift-ticker-track','rules','sound-toggle',
+ 'shield-badge','shield-time','bow-badge','bow-time','gift-ticker','gift-ticker-track','rules','sound-toggle',
  'rescue','rescue-count'
 ].forEach((id) => { els[id] = $(id); });
 
@@ -2117,11 +2117,20 @@ function updateHUD() {
 // presente fica 5s; aviso do jogo fica o tempo dele. Um de cada vez em
 // cada fila, em sequência — nada sobrepõe nem apaga a mensagem anterior.
 // O aviso desce pra baixo do banner de presente quando os dois aparecem.
+// Enquanto qualquer quadradinho estiver na tela, a listinha rolando de
+// presentes some com fade (sem parar a rolagem) pra não ficar um por
+// cima do outro; quando o último sai, ela volta com fade.
 const BANNER_MS = 5000;
 const bannerQueue = [];
 let bannerShowing = false;
 const toastQueue = [];
 let toastShowing = false;
+function syncGiftTickerVisibility() {
+  const overlayVisible =
+    (bannerShowing && !els.banner.classList.contains('hidden')) ||
+    (toastShowing && !els.toast.classList.contains('hidden'));
+  els['gift-ticker'].classList.toggle('ticker-hidden', overlayVisible);
+}
 function placeToast() {
   if (els.toast.classList.contains('hidden')) return;
   const landscape = window.innerWidth > window.innerHeight && window.innerHeight <= 520;
@@ -2140,13 +2149,18 @@ function toast(msg, ms) {
 function processToastQueue() {
   if (toastShowing) return;
   const next = toastQueue.shift();
-  if (!next) { els.toast.classList.add('hidden'); return; }
+  if (!next) {
+    els.toast.classList.add('hidden');
+    syncGiftTickerVisibility(); // listinha volta se não há banner
+    return;
+  }
   toastShowing = true;
   els.toast.classList.add('hidden');
   els.toast.textContent = next.msg;
   void els.toast.offsetWidth; // reinicia a animação de entrada
   els.toast.classList.remove('hidden');
   placeToast();
+  syncGiftTickerVisibility(); // listinha some atrás do aviso
   setTimeout(() => {
     toastShowing = false;
     processToastQueue();
@@ -2395,7 +2409,12 @@ function showBanner(item, queued, message) {
 function processBannerQueue() {
   if (bannerShowing) return;
   const next = bannerQueue.shift();
-  if (!next) { els.banner.classList.add('hidden'); placeToast(); return; }
+  if (!next) {
+    els.banner.classList.add('hidden');
+    placeToast();
+    syncGiftTickerVisibility(); // listinha volta se não há aviso
+    return;
+  }
   bannerShowing = true;
   const item = next.item;
   const g = item.key === 'share'
@@ -2414,6 +2433,7 @@ function processBannerQueue() {
   void els.banner.offsetWidth; // reinicia a animação de entrada a cada mensagem
   els.banner.classList.remove('hidden');
   placeToast(); // aviso do jogo desce pra não ficar embaixo do banner
+  syncGiftTickerVisibility(); // listinha some atrás do presente mandado
   setTimeout(() => {
     bannerShowing = false;
     processBannerQueue(); // próximo da fila entra, ou o quadradinho some
