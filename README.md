@@ -110,7 +110,7 @@ pernas na mesma frequência da passada** (a frequência sobe com a
 velocidade), braço em oposição à perna do mesmo lado, abrindo de leve
 pro lado e encolhendo quando vem pra frente (cotovelo dobrando),
 tronco girando contra o quadril a cada passada e corpo quicando no
-ritmo — com pose de pulo, deslize, tropeço e montaria. Pra trocar pela arte nova, é só substituir
+ritmo — com pose de deslize, tropeço e montaria. **No pulo ele dá um mortal completo no ar**, girando e alternando as artes que o Tahw mandou (costas → lado → frente → lado, em `img/personagem.png`, `img/personagem_lado.png` e `img/personagem_frente.png`), pousando de pé pra continuar correndo. Pra trocar pela arte nova, é só substituir
 esse arquivo mantendo o nome e proporções parecidas (PNG com fundo
 transparente funciona melhor).
 
@@ -150,7 +150,7 @@ um, cada um volta mais 500m) · Mini
 Dino (**o dinossauro aparece com plaquinha do nome e fotinha de quem
 mandou, passa correndo pelo corredor e fica na frente dele por 10s
 caçando e comendo as mangas da pista**, mastigando — as que ele come o
-corredor perde; depois acelera e some) · Donut (lama na pista) · Chapéu e
+corredor perde; depois acelera e some) · Capuz do Bem (10 moedas: **o chão vira lava por 9s** — a pista borbulha e ele tem que ir **pulando de pedra comprida em pedra comprida** nas faixas pra não queimar; pisar na lava perde vida, respeitando escudo da bengala, capivara montada e voo da arara) · Donut (lama na pista) · Chapéu e
 Bigode (furacão empurra de faixa) · Super GG (arco e flecha: toque pra
 acertar obstáculos) · Coqueiro (terremoto: a tela treme por 15s, difícil de desviar) · Corgi (a nave
 levanta o corredor, leva ele de volta e solta na largada: distância,

@@ -52,6 +52,7 @@ const GIFT_KEYS = [
   { key: 'heart_hands',     names: ['heart hands', 'heart hand', 'maos fazendo coracao', 'maos de coracao', 'finger heart'] },
   { key: 'fireworks',       names: ['fireworks', 'firework', 'fogos de artificio', 'fogos', 'rojao', 'firecracker'] },
   { key: 'mini_dino',       names: ['mini dino', 'mini dinosaur', 'mini dinossauro', 'dinossauro', 'dino'] },
+  { key: 'hood',            names: ['capuz do bem', 'capuz', 'hood of good', 'good hood', 'hood'] },
   { key: 'perfume',         names: ['perfume'] },
   { key: 'capybara',        names: ['capybara', 'capivara'] },
   { key: 'donut',           names: ['donut', 'doughnut', 'rosquinha'] },
@@ -174,14 +175,14 @@ const DEMO_NAMES = {
   mini_dino: 'Mini Dino', capybara: 'Capivara', donut: 'Donut',
   mustache: 'Chapéu e Bigode', coconut_tree: 'Coqueiro', piranhas: 'Corgi (volta pro início)',
   super_gg: 'Super GG (arco e flecha)', perfume: 'Perfume',
-  love_you: 'Amo você', heart_me: 'Heart Me', fireworks: 'Fogos de Artifício',
+  love_you: 'Amo você', heart_me: 'Heart Me', fireworks: 'Fogos de Artifício', hood: 'Capuz do Bem',
   galaxy: 'Galáxia', other: 'Presente'
 };
 const DEMO_COINS = {
   rose: 1, gg: 1, candy_cane: 1, heart_hands: 5, mini_dino: 10, capybara: 30,
   donut: 30, mustache: 99, coconut_tree: 199, piranhas: 299,
   super_gg: 100, galaxy: 1000, perfume: 20,
-  love_you: 1, heart_me: 1, fireworks: 5, other: 1
+  love_you: 1, heart_me: 1, fireworks: 5, hood: 10, other: 1
 };
 function demoShareEvent(from, avatar) {
   return {
