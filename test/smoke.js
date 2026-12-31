@@ -83,8 +83,17 @@ assert(game.includes('sfx.jaguarRoar'), 'rugido da onça');
 assert(html.includes('A onça tá atrás de você'), 'tela inicial conta da onça');
 // pernas e braços animados (recortes da arte)
 assert(game.includes('runnerParts') && game.includes('destination-out'), 'personagem recortado em partes');
-assert(game.includes('runPhase += dt * (7.5 + state.speed * 0.34)'), 'passada acompanha a velocidade');
-assert(game.includes('legLX = sw * 0.92') && game.includes('armLX = sw2 * 0.78'), 'perna e braço contrários balançando');
+assert(game.includes('const strideFreq = 8.2 + state.speed * 0.4') &&
+  game.includes('runPhase += dt * strideFreq'), 'frequência da passada/braços acompanha a velocidade');
+assert(game.includes('legLX = sw * 0.98') && game.includes('armLX = sw2 * 1.02') &&
+  game.includes('armRX = sw * 1.02'),
+  'braços bem marcados, na mesma fase/frequência das pernas e em oposição');
+assert(game.includes('const W = 2.14, H = 2.6, CY = 1.35'),
+  'personagem maior e mais encorpado, sem tampar a pista');
+assert(game.includes('runnerParts.body.rotation.y = Math.sin(runPhase) * 0.085'),
+  'tronco gira contra o quadril a cada passada');
+assert(game.includes('armLScale = 1 - Math.max(0, sw2) * 0.14'),
+  'braço encolhe vindo pra frente (cotovelo dobrando na passada)');
 // capivara de montaria
 assert(game.includes('monta na capivara por 10s'), 'capivara é montaria por 10s');
 assert(game.includes('mountK') && game.includes('capyParts.legs'), 'montaria com galope animado');
@@ -187,8 +196,8 @@ assert(game.includes('mountains.push(m)') && game.includes('updateClouds(dt, mov
 assert(game.includes('TEX.mountainRange') && game.includes('TEX.distantForest') &&
   game.includes('TEX.treeClump'),
   'texturas desenhadas de cordilheira, mata distante e árvore fictícia 2D');
-assert(game.includes('function buildHorizon') && game.includes('function updateHorizon(move)') &&
-  game.includes('updateHorizon(move);'),
+assert(game.includes('function buildHorizon') && game.includes('function updateHorizon(move, t)') &&
+  game.includes('updateHorizon(move, t);'),
   'horizonte monta e atualiza no loop');
 assert(game.includes("kind: 'mountain', w: 300, h: 46, y: 16.5, z: -132") &&
   game.includes("kind: 'forest', w: 224, h: 15, y: 4.8, z: -94"),
@@ -632,6 +641,22 @@ assert(game.includes('arrowGoal') && game.includes('arrowDir.subVectors') &&
 assert(game.includes('ROAD_TINT[state.zone]') &&
   !game.includes('roadMat.color.lerp(new THREE.Color'),
   'blendZone sem Color novo por quadro');
+
+// visual mais vivo sem pesar: céu em degradê, vegetação balançando,
+// poeira/folhas e passarinhos — mantendo o teto de 30 FPS
+assert(game.includes('TEX.sky') && game.includes('céu em degradê atrás de tudo'),
+  'céu em degradê com sol atrás do horizonte');
+assert(game.includes('ACESFilmicToneMapping') && game.includes('toneMappingExposure = 1.14'),
+  'cor mais viva com exposição ajustada');
+assert(game.includes('swayParts') && game.includes('vegetação viva: copa balança com o vento'),
+  'copas das árvores balançam com o vento da corrida');
+assert(game.includes('function buildSkyLife') && game.includes('function updateSkyLife') &&
+  game.includes('new THREE.Points('),
+  'poeira/folhinhas no ar num Points só, reaproveitado');
+assert(game.includes('skyBirds') && game.includes('passarinhos longe cruzando o céu'),
+  'passarinhos cruzando o céu ao longe');
+assert(game.includes('updateSkyLife(dt, move, t)'),
+  'vida no ar atualiza no loop, sem alocar por quadro');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
