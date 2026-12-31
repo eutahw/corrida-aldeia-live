@@ -22,9 +22,11 @@ ajudam ou atrapalham.
   segurando ele. Se alguém mandar **Heart Me** nesse tempo, ele ganha
   vida extra, a onça recua e a corrida continua de onde parou. Se
   ninguém mandar, a onça pega e aí sim fim de jogo.
-- **A onça persegue**: igual o guarda do Subway Surfers — no começo da
-  corrida ela aparece atrás rugindo e corre atrás por uns segundos antes
-  de ficar pra trás; a cada tropeço (perda de vida) ela volta a encostar,
+- **A onça persegue**: igual o guarda do Subway Surfers — na largada ela
+  está **deitada dormindo do ladinho da pista**, o corredor chega, **dá
+  um tapa nela** (braço animado, som de tapa), ela acorda assustada
+  rugindo e sai correndo atrás dele por uns segundos antes de ficar pra
+  trás (animação curta, sem frase na tela e sem travar o jogo); a cada tropeço (perda de vida) ela volta a encostar,
   ameaçadora; tropeçar de novo com ela ainda colada, ou acabar as vidas,
   e ela alcança — bote final e fim de jogo com ela na tela. Modelo 3D de
   primitivas com textura de rosetas desenhada em canvas, galopando e
@@ -76,13 +78,16 @@ combo conta **um por um** (cada um só começa quando o anterior acaba),
 presente guardado continua na próxima corrida e tela de fim com
 **herói x vilão** (top 5 de quem ajudou e de quem atrapalhou). A
 mensagem do presente (disparando ou na fila) aparece num quadradinho
-de vidro fosco ao lado da pista, fora do centro, com fundo translúcido
+de vidro fosco **encostado na borda direita da tela, fora da pista de
+corrida** (não tampa o corredor no centro nem o macaco da rosa, que
+fica na esquerda), com fundo translúcido
 e desfocado, fotinha circular e nome de quem mandou por cima. Tem fila
 de exibição: cada mensagem fica 5 segundos e a próxima só entra depois,
 em sequência, sem sobrepor nem apagar a anterior. Os avisos do jogo
 (tropeçou, escorregou na lama, curva, marco de velocidade...) usam o
-mesmo quadradinho fosco do ladinho, também um de cada vez em fila, e
-descem pra baixo do banner de presente quando os dois aparecem juntos.
+mesmo quadradinho fosco na borda direita, também um de cada vez em
+fila, e descem pra baixo do banner de presente quando os dois
+aparecem juntos.
 
 **Ajudam:** GG (+20 mangas) · Bengala Doce (escudo 7s) · Perfume
 (fôlego/velocidade) · Capivara (**ele monta na capivara por 10s**:
@@ -130,7 +135,12 @@ batida fora da corrida espera e dispara na próxima. Tem botão
 evento `like` do TikTok com a contagem.
 
 **Caos da Mata:** medidor enche 3% por presente; em 100%, invasão de
-jacarés, depois onças pintadas, depois jiboias na pista.
+jacarés, depois onças pintadas, depois jiboias **atravessando a pista
+de um lado pro outro** como obstáculos móveis nas faixas — encostar
+tropeça (escudo da bengala, capivara montada e invencibilidade
+protegem; dá pra pular por cima ou trocar de faixa). Entram um de cada
+vez, espaçados e alternando o lado, sempre deixando caminho pra
+desviar.
 
 ## Segurança
 
