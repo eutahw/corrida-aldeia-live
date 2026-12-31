@@ -43,7 +43,7 @@
       <h1>🏃 Corrida na Aldeia</h1>
       <p class="subtitle">A onça tá atrás de você! Corre pela trilha, desvia dos troncos, coleta as mangas 🥭 e bate seu recorde — tropeçou, ela encosta!<br>Acabaram as vidas? Um Heart Me da live salva! Quem compartilhar a live chama a arara azul 🦜, que te puxa pra voar pegando mangas no céu! A cada 100 curtidas ❤️ a torcida levanta a plaquinha “VAI, TAHW!” e ele fica rapidão por 5 segundos! A galera ajuda ou atrapalha com presentes.</p>
       <div class="how">
-        <span>⬅️➡️ desliza: troca de faixa</span><span>⬆️ desliza: pula</span><span>⬇️ desliza: abaixa</span>
+        <span>⬅️➡️ desliza: troca de faixa</span><span>⬆️ desliza: pula</span><span>⬇️ desliza: abaixa</span><span>⏸ botão no canto: pausa</span>
       </div>
       <p class="anyone">Qualquer pessoa pode jogar! Coloque seu @ do TikTok pra os presentes da sua live entrarem no jogo</p>
       <div class="account-row">
@@ -58,6 +58,17 @@
       </div>
       <button id="start-btn" class="big-btn">▶ CORRER!</button>
       <div id="rules"></div>
+    </div>
+  </section>
+
+  <button id="pause-btn" class="hidden" aria-label="Pausar" title="Pausar (P)">⏸</button>
+  <section id="pause-screen" class="overlay hidden">
+    <div class="card pause-card">
+      <div class="grafismo">◆ ▲ ◆ ▲ ◆</div>
+      <h1>⏸ PAUSADO</h1>
+      <p class="subtitle">A corrida congelou — a onça tá esperando também 🐆<br>Presente que chegar agora entra na fila e só dispara quando você continuar.</p>
+      <button id="resume-btn" class="big-btn">▶ CONTINUAR</button>
+      <p class="pause-hint">ou tecla P / Esc, ou botão Start do controle</p>
     </div>
   </section>
 

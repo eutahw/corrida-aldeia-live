@@ -10,7 +10,7 @@ const els = {};
  'effects-list','queue-list','effects-count','banner','toast','start-screen','end-screen','end-title','likes-fill','likes-count',
  'end-stats','hero-villain','test-panel','test-help','test-harm','account','dark',
  'shield-badge','shield-time','bow-badge','bow-time','gift-ticker','gift-ticker-track','rules','sound-toggle',
- 'rescue','rescue-count'
+ 'rescue','rescue-count','pause-btn','pause-screen','resume-btn'
 ].forEach((id) => { els[id] = $(id); });
 
 // ------------------------------------------------------------- presentes
@@ -40,7 +40,7 @@ const giftIcon = (g, size) => g.img
 
 // ------------------------------------------------------------- estado
 const state = {
-  running:false, over:false, distance:0, time:0, seeds:0, lives:3,
+  running:false, over:false, paused:false, distance:0, time:0, seeds:0, lives:3,
   speed:0, lane:0, laneX:0, y:0, vy:0, sliding:0, invuln:0, stumble:0,
   record:Number(localStorage.getItem('corrida-aldeia-recorde') || 0),
   chaos:0, invasion:0, invasionKind:0, zone:'estrada', zoneDist:0,
@@ -141,7 +141,7 @@ function ensureMusic() {
   return musicEl;
 }
 function updateMusic(dt) {
-  const playing = state.running && !state.over && state.sound && AC;
+  const playing = state.running && !state.over && !state.paused && state.sound && AC;
   const ducked = state.rescue > 0 || state.caught || state.corgiReturn > 0;
   const target = !playing ? 0 : ducked ? MUSIC_VOL * 0.35 : MUSIC_VOL;
   musicVol += (target - musicVol) * Math.min(1, dt * 1.6); // fade suave
@@ -242,7 +242,7 @@ function updateAmbient(dt) {
   if (!state.sound) { stopAmbient(); return; }
   if (!AC) return; // destrava no primeiro toque (ensureAudio), como os outros
   buildAmbient();
-  const playing = state.running && !state.over;
+  const playing = state.running && !state.over && !state.paused;
   const ducked = state.rescue > 0 || state.caught || state.corgiReturn > 0;
   amb.refresh -= dt;
   if (amb.refresh <= 0) { // volume/filtro suaves, sem encher a automação
@@ -2262,7 +2262,7 @@ function updateDino(dt, t) {
 // compartilhar de novo nesse tempo é ignorado, sem mensagem repetida
 // e sem renovar o tempo. Pessoas diferentes valem normal.
 function canMacawFly() {
-  return state.running && !state.over && state.macaw <= 0 &&
+  return state.running && !state.over && !state.paused && state.macaw <= 0 &&
     state.rescue <= 0 && !state.caught && state.corgiReturn <= 0;
 }
 function receiveShare(ev) {
@@ -2372,7 +2372,7 @@ function updateMacaw(dt, t) {
 // Meta batida fora da corrida (ou no resgate/bote/corgi) espera na fila
 // e dispara quando a corrida voltar.
 function canCheer() {
-  return state.running && !state.over && state.rescue <= 0 &&
+  return state.running && !state.over && !state.paused && state.rescue <= 0 &&
     !state.caught && state.corgiReturn <= 0;
 }
 function receiveLikes(ev) {
@@ -2485,6 +2485,38 @@ const bannerQueue = [];
 let bannerShowing = false;
 const toastQueue = [];
 let toastShowing = false;
+// relógios das mensagens também congelam no pause: guarda quanto falta
+// de cada quadradinho e só agenda a saída quando despausar
+let bannerTimer = null, bannerEndsAt = 0, bannerRemaining = 0;
+let toastTimer = null, toastEndsAt = 0, toastRemaining = 0;
+function scheduleBannerHide(ms) {
+  bannerRemaining = ms;
+  if (state.paused) return;
+  bannerEndsAt = Date.now() + ms;
+  bannerTimer = setTimeout(() => {
+    bannerTimer = null; bannerShowing = false;
+    processBannerQueue(); // próximo da fila entra, ou o quadradinho some
+  }, ms);
+}
+function scheduleToastHide(ms) {
+  toastRemaining = ms;
+  if (state.paused) return;
+  toastEndsAt = Date.now() + ms;
+  toastTimer = setTimeout(() => {
+    toastTimer = null; toastShowing = false;
+    processToastQueue();
+  }, ms);
+}
+function freezeMessageTimers() {
+  if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null;
+    bannerRemaining = Math.max(0, bannerEndsAt - Date.now()); }
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null;
+    toastRemaining = Math.max(0, toastEndsAt - Date.now()); }
+}
+function resumeMessageTimers() {
+  if (bannerShowing && !bannerTimer) scheduleBannerHide(bannerRemaining || BANNER_MS);
+  if (toastShowing && !toastTimer) scheduleToastHide(toastRemaining || 2200);
+}
 function syncGiftTickerVisibility() {
   const overlayVisible =
     (bannerShowing && !els.banner.classList.contains('hidden')) ||
@@ -2521,14 +2553,45 @@ function processToastQueue() {
   els.toast.classList.remove('hidden');
   placeToast();
   syncGiftTickerVisibility(); // listinha some atrás do aviso
-  setTimeout(() => {
-    toastShowing = false;
-    processToastQueue();
-  }, next.ms);
+  scheduleToastHide(next.ms);
 }
+// ------------------------------------------------------------- pause
+// Pausou: corrida, efeitos, relógios, mensagens e música congelam.
+// Presente/compartilhar/curtida que chegar no pause entra na fila e
+// só dispara depois de despausar. Botão discreto no canto, tecla
+// P/Esc e botão Start do controle pausam/continuam.
+function syncPauseUI() {
+  els['pause-screen'].classList.toggle('hidden', !state.paused);
+  els['pause-btn'].classList.toggle('hidden', !state.running || state.paused);
+  document.body.classList.toggle('paused', state.paused);
+}
+function setPaused(on) {
+  if (!state.running || state.over || state.paused === !!on) { syncPauseUI(); return; }
+  state.paused = !!on;
+  if (state.paused) {
+    freezeMessageTimers();
+    if (musicEl && !musicEl.paused) musicEl.pause(); // música congela onde tá
+    musicVol = 0; stopAmbient();
+    sfx.click();
+  } else {
+    resumeMessageTimers();
+    // Heart Me que chegou no pause salva na hora ao despausar, se a
+    // janela de resgate ainda estiver aberta
+    if (state.rescue > 0) {
+      const hi = state.queue.findIndex((q) => q.key === 'heart_me');
+      if (hi >= 0) rescueWithHeartMe(state.queue.splice(hi, 1)[0]);
+    }
+    if (state.chaos >= 100 && state.invasion <= 0 && state.rescue <= 0 &&
+        state.corgiReturn <= 0) startInvasion();
+    processQueue(); processMacawQueue(); processCheerQueue();
+    sfx.click();
+  }
+  syncPauseUI(); renderEffects();
+}
+function togglePause() { if (state.running && !state.over) setPaused(!state.paused); }
 function startRun() {
   ensureAudio(); // destrava o áudio; o ambiente da mata entra no loop
-  state.running = true; state.over = false;
+  state.running = true; state.over = false; state.paused = false; syncPauseUI();
   state.distance = 0; state.time = 0; state.seeds = 0; state.lives = 3;
   state.speed = 12.5; state.boost = 0; state.speedMark = 0;
   state.curve = 0; state.curveTarget = 0; state.curveDist = 0;
@@ -2625,7 +2688,7 @@ function endRun(caughtByJaguar) {
   state.firstPerson = 0; // sai da primeira pessoa com transição suave
   cancelMacawFlight();
   cancelCheerSigns();
-  state.running = false; state.over = true;
+  state.running = false; state.over = true; state.paused = false; syncPauseUI();
   state.corgiReturn = 0; state.corgiResetDone = false;
   if (shipMesh) shipMesh.visible = false;
   state.rescue = 0; els.rescue.classList.add('hidden');
@@ -2676,18 +2739,18 @@ window.__avatarFallback = function (name, size) {
 };
 
 function moveLane(dir) {
-  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0) return;
+  if (!state.running || state.paused || state.corgiReturn > 0 || state.caught || state.rescue > 0) return;
   let next = Math.max(-1, Math.min(1, state.lane + dir));
   if (state.slippery > 0 && Math.random() < 0.45) // escorregou: vai além
     next = Math.max(-1, Math.min(1, next + dir));
   if (next !== state.lane) { state.lane = next; noise(0.12, 0.05, 900); }
 }
 function jump() {
-  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
+  if (!state.running || state.paused || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
   if (state.y <= 0.01) { state.vy = 9.2; state.sliding = 0; sfx.jump(); }
 }
 function slide() {
-  if (!state.running || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
+  if (!state.running || state.paused || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
   if (state.y > 0.4) state.vy = Math.min(state.vy, -11);
   state.sliding = 0.72; sfx.slide();
 }
@@ -2798,16 +2861,13 @@ function processBannerQueue() {
   els.banner.classList.remove('hidden');
   placeToast(); // aviso do jogo desce pra não ficar embaixo do banner
   syncGiftTickerVisibility(); // listinha some atrás do presente mandado
-  setTimeout(() => {
-    bannerShowing = false;
-    processBannerQueue(); // próximo da fila entra, ou o quadradinho some
-  }, BANNER_MS);
+  scheduleBannerHide(BANNER_MS);
 }
 function receiveGift(ev) {
   const key = GIFTS[ev.giftKey] ? ev.giftKey : 'other';
   let count = Math.max(1, Math.min(30, Number(ev.repeatCount || 1)));
   let rescued = false;
-  if (state.rescue > 0 && key === 'heart_me') {
+  if (state.rescue > 0 && !state.paused && key === 'heart_me') {
     // janela de resgate: o primeiro Heart Me salva na hora, fora da fila;
     // o resto do combo entra normal (efeito de sempre da lontra)
     count -= 1; rescued = true;
@@ -2820,11 +2880,11 @@ function receiveGift(ev) {
     state.chaos = Math.min(100, state.chaos + 3);
   }
   if (state.chaos >= 100 && state.invasion <= 0 && state.rescue <= 0 &&
-      state.corgiReturn <= 0) startInvasion();
+      state.corgiReturn <= 0 && !state.paused) startInvasion();
   updateHUD(); renderEffects();
   if (!rescued) {
     const first = state.queue[state.queue.length - count];
-    const willWait = !state.running || state.rescue > 0 || state.corgiReturn > 0 ||
+    const willWait = !state.running || state.paused || state.rescue > 0 || state.corgiReturn > 0 ||
       state.caught || state.active.length >= 3 ||
       state.active.some((a) => a.key === key);
     showBanner(first, willWait);
@@ -2834,7 +2894,7 @@ function receiveGift(ev) {
 function processQueue() {
   // durante o resgate, o bote da onça ou o retorno do corgi, presente
   // novo espera na fila e só dispara quando a corrida volta
-  if (!state.running || state.rescue > 0 || state.caught || state.corgiReturn > 0) {
+  if (!state.running || state.paused || state.rescue > 0 || state.caught || state.corgiReturn > 0) {
     renderEffects(); return;
   }
   let progressed = true;
@@ -3055,7 +3115,7 @@ function renderEffects() {
   }).join('');
 }
 function shootArrow() {
-  if (state.bow <= 0 || !state.running || state.rescue > 0 || state.corgiReturn > 0 || state.macaw > 0) return;
+  if (state.bow <= 0 || !state.running || state.paused || state.rescue > 0 || state.corgiReturn > 0 || state.macaw > 0) return;
   const target = obstacles
     .filter((o) => o.position.z < -3 && o.position.z > -70 && o.userData.type !== 'mud')
     .sort((a, b) => b.position.z - a.position.z)[0];
@@ -3110,7 +3170,12 @@ function tick(now) {
   const dt = Math.min(0.05, (now - clock.last) / 1000);
   clock.last = now;
   const t = now / 1000;
-  pollGamepad();
+  pollGamepad(); // Start do controle despausa mesmo com o jogo congelado
+  if (state.paused) {
+    // tudo congelado: só redesenha o mesmo quadro (resize não quebra)
+    if (renderer && scene && camera) renderer.render(scene, camera);
+    return;
+  }
   updateAmbient(dt); // música do Tahw + mata baixinha (passarinhos/riozinho)
   // terremoto do coqueiro: intensidade da tremedeira (suaviza no finalzinho)
   const quakeK = state.quake > 0 && state.running && state.rescue <= 0
@@ -3613,6 +3678,14 @@ els.game.addEventListener('touchend', (e) => {
 }, { passive: true });
 els.game.addEventListener('mousedown', () => { ensureAudio(); if (state.bow > 0) shootArrow(); });
 window.addEventListener('keydown', (e) => {
+  if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') &&
+      !(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) {
+    togglePause(); return;
+  }
+  if (state.paused) {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setPaused(false); }
+    return; // pausado: setas/WASD não mexem no corredor
+  }
   ensureAudio();
   if (e.key === 'ArrowLeft' || e.key === 'a') moveLane(-1);
   else if (e.key === 'ArrowRight' || e.key === 'd') moveLane(1);
@@ -3634,10 +3707,10 @@ function pollGamepad() {
   edge('right', pressed(15), () => moveLane(1));
   edge('up', pressed(12), jump);
   edge('down', pressed(13), slide);
-  edge('x', pressed(0), () => { ensureAudio(); if (!state.running) startRun(); else if (state.bow > 0) shootArrow(); else jump(); });
+  edge('x', pressed(0), () => { ensureAudio(); if (state.paused) setPaused(false); else if (!state.running) startRun(); else if (state.bow > 0) shootArrow(); else jump(); });
   edge('circle', pressed(1), slide);
   edge('square', pressed(2), () => els['test-panel'].classList.toggle('hidden'));
-  edge('start', pressed(9), () => { if (!state.running) startRun(); });
+  edge('start', pressed(9), () => { ensureAudio(); if (state.running) togglePause(); else startRun(); });
   const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0, now = performance.now();
   if (now - padAxisAt > 260) {
     if (ax < -0.55) { moveLane(-1); padAxisAt = now; }
@@ -3708,6 +3781,11 @@ function buildGiftUI() {
   });
 }
 $('start-btn').addEventListener('click', startRun);
+els['pause-btn'].addEventListener('click', () => setPaused(true));
+els['resume-btn'].addEventListener('click', () => setPaused(false));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state.running && !state.over) setPaused(true); // trocou de app: pausa sozinho
+});
 $('again-btn').addEventListener('click', startRun);
 $('fullscreen').addEventListener('click', () => {
   const el = document.documentElement;
