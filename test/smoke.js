@@ -403,15 +403,15 @@ assert(!game.includes('dino persegue e faz tropeçar') &&
   !game.includes("toast('🦖 O dino tá atrás de você!')"),
   'efeito antigo do dino (perseguir atrás e morder) saiu de vez');
 
-// fogos de artifício: explosão na frente empurra 30m pra trás
+// fogos de artifício: explosão na frente empurra 500m pra trás
 assert(game.includes("fireworks:    { name:'Fogos de Artifício', coins:5, help:false, dur:2") &&
-  game.includes("desc:'explosão de fogos te empurra 30m pra trás'") &&
+  game.includes("desc:'explosão de fogos te empurra 500m pra trás'") &&
   game.includes('weight:15'),
-  'fogos 5 moedas, atrapalha, vilão leve, descrição dos 30m');
+  'fogos 5 moedas, atrapalha, vilão leve, descrição dos 500m');
 assert(game.includes("case 'fireworks': startFireworks(item);") &&
   game.includes('function startFireworks(item)') &&
-  game.includes('state.pushback += 30'),
-  'presente dispara os fogos e agenda o empurrão de 30m');
+  game.includes('state.pushback += 500'),
+  'presente dispara os fogos e agenda o empurrão de 500m');
 assert(game.includes('state.distance = Math.max(0, state.distance - step)') &&
   game.includes('if (state.distance <= 0) state.pushback = 0;'),
   'distância diminui animado sem ficar negativa (para na largada)');
@@ -422,8 +422,8 @@ assert(game.includes('function spawnFireworkBurst') &&
   'explosões coloridas de partículas na frente do corredor');
 assert(game.includes('fireworks:() =>') && game.includes('explosão de fogos: estouro grave'),
   'som de explosão dos fogos');
-assert(game.includes("toast(back >= 30") &&
-  game.includes('Voltou 30m pra trás!') &&
+assert(game.includes("toast(back >= 500") &&
+  game.includes('Voltou 500m pra trás!') &&
   game.includes('Voltou até a largada!'),
   'aviso no quadradinho fosco com o nome de quem mandou');
 assert(game.includes('fireworkPush * 0.85') &&
@@ -473,6 +473,29 @@ assert(game.includes('a cada 100 a torcida levanta a plaquinha VAI, TAHW!') &&
 assert(game.includes('function cancelCheerSigns()') &&
   game.includes('processCheerQueue(); // meta de curtidas guardada'),
   'plaquinha limpa em nova corrida/corgi/fim e meta guardada dispara depois');
+
+// som ambiente da mata: WebAudio sem arquivo, passarinhos/rio/tambor
+assert(game.includes('function buildAmbient()') &&
+  game.includes('function updateAmbient(dt)') &&
+  game.includes('updateAmbient(dt); // mata: passarinhos, riozinho/vento e tamborzinho'),
+  'ambiente da mata gerado por WebAudio e atualizado no loop');
+assert(game.includes('function birdChirp()') && game.includes('passarinho: motivo curto'),
+  'passarinhos cantando de vez em quando');
+assert(game.includes("layer(1, 'bandpass', 760") && game.includes('riozinho correndo') &&
+  game.includes('vento nas folhas'),
+  'riozinho e vento suaves em loop ao fundo');
+assert(game.includes('function drumBeat()') && game.includes('chocalho de sementes') &&
+  game.includes('Math.max(0.34, 0.58 - Math.max(0, state.speed - 12.5) * 0.008)'),
+  'tamborzinho marcando o ritmo e acelerando com a velocidade');
+assert(game.includes("state.zone === 'mata' ? 1350 : 5200") &&
+  game.includes('mata fechada = som abafado/fechado'),
+  'na mata fechada o filtro fecha (abafado); na estrada abre');
+assert(game.includes('function stopAmbient()') &&
+  game.includes('stopAmbient(); // tela de fim: o ambiente para') &&
+  game.includes('if (!state.sound) stopAmbient()'),
+  'ambiente para na tela de fim e respeita o botão Som: sim/não');
+assert(game.includes('ducked ? 0.3 : 1'),
+  'ambiente abaixa no resgate/bote/nave pra não tampar os presentes');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
