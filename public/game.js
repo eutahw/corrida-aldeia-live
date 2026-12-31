@@ -23,8 +23,9 @@ const GIFTS = {
   heart_me:     { name:'Heart Me', coins:1, help:true, dur:5, emoji:'💗', desc:'lontra traz vida extra e ímã de mangas por 5s · salva no resgate', weight:50 },
   rose:         { name:'Rosa', coins:1, help:false, dur:5, img:'img/rose.png', desc:'macaco joga cascas de banana na pista', weight:15 },
   love_you:     { name:'Amo você', coins:1, help:false, dur:5, emoji:'💕', desc:'pista escorregadia por 5s', weight:10 },
-  heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:8, emoji:'🫶', desc:'câmera em primeira pessoa por 8s', weight:25 },
-  mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:8, img:'img/mini_dino.png', desc:'dino com nome/foto corre na frente comendo suas mangas por 8s', weight:30 },
+  heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:11, emoji:'🫶', desc:'câmera em primeira pessoa por 11s', weight:25 },
+  fireworks:    { name:'Fogos de Artifício', coins:5, help:false, dur:2, emoji:'🎆', desc:'explosão de fogos te empurra 30m pra trás', weight:15 },
+  mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:10, img:'img/mini_dino.png', desc:'dino com nome/foto corre na frente comendo suas mangas por 10s', weight:30 },
   donut:        { name:'Donut', coins:30, help:false, dur:10, img:'img/donut.png', desc:'lama escorregadia na pista', weight:30 },
   mustache:     { name:'Chapéu e Bigode', coins:99, help:false, dur:12, img:'img/mustache.png', desc:'furacão empurra de faixa', weight:50 },
   super_gg:     { name:'Super GG', coins:100, help:false, dur:15, emoji:'🏹', desc:'arco e flecha: toque pra acertar obstáculos', weight:60 },
@@ -57,8 +58,10 @@ const state = {
   macaw:0, macawQueue:[], macawPerson:null,
   // mini dino: corre na frente com plaquinha de quem mandou, comendo mangas
   dinoPerson:null, dinoEaten:0,
-  // mãos fazendo coração: câmera em primeira pessoa por 8s
-  firstPerson:0
+  // mãos fazendo coração: câmera em primeira pessoa por 11s
+  firstPerson:0,
+  // fogos de artifício: metros que ainda faltam empurrar pra trás
+  pushback:0
 };
 const MACAW_DUR = 7; // segundos de voo da arara do compartilhar
 const LANES = [-2.2, 0, 2.2];
@@ -139,6 +142,12 @@ const sfx = {
   chomp:() => { // dino mastigando manga: mordida + mastigada
     noise(0.09, 0.12, 900); tone(300, 0.1, 'square', 0.06, 170);
     noise(0.08, 0.09, 700, 0.13); tone(260, 0.09, 'square', 0.05, 150, 0.15);
+  },
+  fireworks:() => { // explosão de fogos: estouro grave + estalinhos caindo
+    tone(64, 0.7, 'sawtooth', 0.22, 34); noise(0.55, 0.22, 420);
+    noise(0.35, 0.14, 2600, 0.08); noise(0.3, 0.1, 3200, 0.3);
+    [0.45, 0.62, 0.8, 1.0].forEach((d) => noise(0.07, 0.07, 3800, d));
+    tone(92, 0.5, 'sine', 0.16, 44, 0.36); noise(0.4, 0.13, 500, 0.36);
   }
 };
 
@@ -158,6 +167,8 @@ let jaguarPhase = 0, jaguarX = 0;
 let camY = 6.1; // altura suave da câmera (o tremor entra por cima, sem acumular)
 let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
 const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [], mountains = [], distantTrees = [], horizonMats = [];
+const fireworkBursts = [], fireworkQueue = []; // explosões coloridas dos fogos
+let fireworkPush = 0; // empurrão visual do corredor pra trás (1 -> 0)
 
 // ---- texturas desenhadas em canvas (bonito sem pesar: nada de arquivo)
 let _seed = 7;
@@ -1688,11 +1699,11 @@ function spawnSkyMangoes() { // trilha de mangas no céu pro voo da arara
 
 // ------------------------------------------------------------- mini dino
 // Mini Dino: o dinossauro aparece com a plaquinha do nome/foto de quem
-// mandou, passa correndo pelo corredor, fica NA FRENTE dele por 8s
+// mandou, passa correndo pelo corredor, fica NA FRENTE dele por 10s
 // caçando as mangas da pista e comendo uma por uma (mastigando), depois
 // acelera e some. As mangas que ele come o corredor perde.
 function startDino(person) {
-  state.dino = 8; state.dinoPerson = person; state.dinoEaten = 0;
+  state.dino = 10; state.dinoPerson = person; state.dinoEaten = 0;
   dinoX = state.laneX - 3.4; dinoZ = 5.2; dinoChew = 0; // entra por trás, ultrapassando
   if (dinoMesh) dinoMesh.visible = true;
   drawDinoTag(person);
@@ -1700,6 +1711,7 @@ function startDino(person) {
   const laneA = Math.floor(Math.random() * 3) - 1;
   spawnMangoLine(laneA, -36, 6);
   spawnMangoLine(laneA === 1 ? -1 : laneA + 1, -64, 6);
+  spawnMangoLine(laneA, -92, 6); // 10s de dino: manga pra caçar até o fim
   sfx.roar();
   toast('🦖 O dino de ' + person.from + ' tá comendo suas mangas!', 2800);
 }
@@ -1712,7 +1724,7 @@ function updateDino(dt, t) {
   const active = state.dino > 0 && state.running;
   dinoMesh.visible = active;
   if (!active) return;
-  const at = 8 - state.dino;
+  const at = 10 - state.dino;
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -1732,7 +1744,7 @@ function updateDino(dt, t) {
     dinoPhase += dt * (9 + state.speed * 0.3);
     if (dinoChew > 0) dinoChew -= dt;
     // come as mangas que alcança na frente do corredor: somem da pista
-    if (at > 0.9 && at < 7.2) {
+    if (at > 0.9 && at < 9.2) {
       for (let i = seedsArr.length - 1; i >= 0; i--) {
         const m = seedsArr[i];
         if (m.userData.sky) continue;
@@ -1745,7 +1757,7 @@ function updateDino(dt, t) {
     }
   }
   // entra ultrapassando por trás, corre na frente e sai acelerando
-  const enterK = smooth(0, 1.15, at), exitK = smooth(7.1, 8, at);
+  const enterK = smooth(0, 1.15, at), exitK = smooth(9.1, 10, at);
   let x = lerp(state.laneX - 3.4, dinoX, enterK);
   let z = lerp(5.2, -6.5, enterK);
   x = lerp(x, dinoX + 3.6, exitK); z = lerp(z, -21, exitK);
@@ -1941,6 +1953,7 @@ function startRun() {
   if (shipMesh) shipMesh.visible = false;
   cancelMonkeyThrow();
   cancelDino();
+  cancelFireworks();
   state.firstPerson = 0; firstPersonK = 0; // começa sempre atrás dele
   cancelMacawFlight(); // voo anterior não continua; a fila espera a nova corrida
   state.rescue = 0; els.rescue.classList.add('hidden');
@@ -1963,6 +1976,7 @@ function startRun() {
 function startCorgiReturn() {
   cancelMonkeyThrow();
   cancelDino(); // a nave leva o corredor: o dino fica pra trás
+  cancelFireworks();
   state.firstPerson = 0; // a nave pega ele: câmera volta pra trás dele
   cancelMacawFlight(); // a nave pega ele: a arara solta e vai embora
   state.corgiReturn = GIFTS.piranhas.dur;
@@ -2011,6 +2025,7 @@ function finishCorgiReturn() {
 function endRun(caughtByJaguar) {
   cancelMonkeyThrow();
   cancelDino();
+  cancelFireworks();
   state.firstPerson = 0; // sai da primeira pessoa com transição suave
   cancelMacawFlight();
   state.running = false; state.over = true;
@@ -2259,8 +2274,9 @@ function applyGiftEffect(key, item) {
       toast('🐵 O macaco apareceu e tá jogando cascas de banana!'); break;
     case 'love_you': state.slippery = 5; toast('💕 Pista escorregadia por 5s!'); break;
     case 'heart_hands':
-      state.firstPerson = 8; sfx.firstPerson();
-      toast('🫶 Câmera em primeira pessoa por 8s!', 2600); break;
+      state.firstPerson = 11; sfx.firstPerson();
+      toast('🫶 Câmera em primeira pessoa por 11s!', 2600); break;
+    case 'fireworks': startFireworks(item); break; // fogos empurram 30m pra trás
     case 'mini_dino': startDino(item); break; // dino na frente comendo as mangas
     case 'donut':
       for (let i = 0; i < 4; i++) spawnObstacle('mud', Math.floor(Math.random() * 3) - 1, -50 - i * 13);
@@ -2275,6 +2291,103 @@ function applyGiftEffect(key, item) {
     case 'galaxy': state.dark = 12; toast('🌌 Noite escura... só as mangas brilham'); break;
   }
   updateHUD();
+}
+// Fogos de Artifício (5 moedas): explosão colorida na frente do corredor
+// empurra ele 30 metros pra trás (a distância diminui animado, sem ficar
+// negativa — a menos de 30m da largada, volta só até o começo). Combo
+// conta um por um: cada presente que dispara volta mais 30m.
+function startFireworks(item) {
+  const back = Math.min(30, Math.floor(state.distance));
+  state.pushback += 30; // o tick desconta animado e para no zero
+  state.stumble = Math.max(state.stumble, 0.9); // tropeça com o susto
+  state.speed = Math.max(7, state.speed * 0.55);
+  fireworkPush = 1;
+  sfx.fireworks();
+  if (navigator.vibrate) navigator.vibrate([120, 50, 180]);
+  const colors = [0xff4757, 0xffa502, 0x2ed573, 0x1e90ff, 0xeccc68, 0xff6b81];
+  const spots = [[0, 4.6, -8], [-2.5, 5.6, -10], [2.5, 5.2, -9.5], [-1.3, 3.9, -7.5], [1.4, 6.2, -11]];
+  spots.forEach((s, i) => fireworkQueue.push({
+    delay: i * 0.19,
+    x: state.laneX + s[0], y: s[1], z: s[2],
+    color: colors[(i + Math.floor(Math.random() * colors.length)) % colors.length]
+  }));
+  toast(back >= 30
+    ? '🎆 Fogos de ' + item.from + '! Voltou 30m pra trás!'
+    : '🎆 Fogos de ' + item.from + '! Voltou até a largada!', 2800);
+}
+function spawnFireworkBurst(x, y, z, color) {
+  const n = 90;
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), vel = [];
+  const base = new THREE.Color(color), white = new THREE.Color(0xffffff);
+  for (let i = 0; i < n; i++) {
+    // faíscas saindo em esfera, umas mais rápidas que outras
+    const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+    const sp = 2.6 + Math.random() * 3.4;
+    vel.push(new THREE.Vector3(
+      Math.sin(ph) * Math.cos(th) * sp,
+      Math.cos(ph) * sp * 0.82,
+      Math.sin(ph) * Math.sin(th) * sp * 0.55));
+    pos.set([x + curveOffset(z), y, z], i * 3);
+    const c = base.clone().lerp(white, Math.random() * 0.45);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.17, vertexColors: true, transparent: true, opacity: 1,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const points = new THREE.Points(geo, mat);
+  // clarão no centro da explosão, some rapidinho
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.55, 12, 10),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75,
+      depthWrite: false, blending: THREE.AdditiveBlending }));
+  flash.position.set(x + curveOffset(z), y, z);
+  scene.add(points); scene.add(flash);
+  fireworkBursts.push({ points, flash, vel, age: 0, life: 1.45 });
+}
+function updateFireworks(dt) {
+  for (let i = fireworkQueue.length - 1; i >= 0; i--) {
+    fireworkQueue[i].delay -= dt;
+    if (fireworkQueue[i].delay <= 0) {
+      const f = fireworkQueue.splice(i, 1)[0];
+      spawnFireworkBurst(f.x, f.y, f.z, f.color);
+    }
+  }
+  for (let i = fireworkBursts.length - 1; i >= 0; i--) {
+    const b = fireworkBursts[i];
+    b.age += dt;
+    const p = b.points.geometry.attributes.position;
+    for (let j = 0; j < b.vel.length; j++) {
+      const v = b.vel[j];
+      v.y -= 3.4 * dt; // faísca cai devagar, igual fogo de verdade
+      v.multiplyScalar(1 - dt * 0.9); // perde força no ar
+      p.setXYZ(j, p.getX(j) + v.x * dt, p.getY(j) + v.y * dt, p.getZ(j) + v.z * dt);
+    }
+    p.needsUpdate = true;
+    const k = Math.max(0, 1 - b.age / b.life);
+    b.points.material.opacity = k;
+    b.flash.material.opacity = 0.75 * Math.max(0, 1 - b.age / 0.28);
+    b.flash.scale.setScalar(1 + b.age * 3.2);
+    if (b.age >= b.life) {
+      scene.remove(b.points); scene.remove(b.flash);
+      b.points.geometry.dispose(); b.points.material.dispose();
+      b.flash.geometry.dispose(); b.flash.material.dispose();
+      fireworkBursts.splice(i, 1);
+    }
+  }
+}
+function cancelFireworks() {
+  fireworkQueue.length = 0;
+  state.pushback = 0; fireworkPush = 0;
+  for (const b of fireworkBursts) {
+    scene.remove(b.points); scene.remove(b.flash);
+    b.points.geometry.dispose(); b.points.material.dispose();
+    b.flash.geometry.dispose(); b.flash.material.dispose();
+  }
+  fireworkBursts.length = 0;
 }
 const INVASIONS = ['🦎 Invasão de jacarés!', '🐆 Invasão de onças pintadas!', '🐍 Invasão de jiboias!'];
 function startInvasion() {
@@ -2418,6 +2531,17 @@ function tick(now) {
       state.zoneDist += state.speed * dt * 0.62;
       if (state.zoneDist > 260) setZone(state.zone === 'estrada' ? 'mata' : 'estrada');
     }
+    // fogos: desconta os 30m animado, sem passar da largada (distância
+    // nunca fica negativa; chegou no zero, o resto do empurrão se perde)
+    if (state.pushback > 0 && state.rescue <= 0 && !state.caught && state.corgiReturn <= 0) {
+      const step = Math.min(state.pushback, dt * 40);
+      state.pushback -= step;
+      state.distance = Math.max(0, state.distance - step);
+      if (state.distance <= 0) state.pushback = 0;
+      const marks = [500, 1000, 2000, 3500, 5500];
+      while (state.speedMark > 0 && state.distance < marks[state.speedMark - 1])
+        state.speedMark -= 1; // voltou pra trás do marco: ele pode disparar de novo
+    }
     // timers de efeito (congelam na janela de resgate)
     if (state.rescue <= 0)
       ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','bow','invuln','stumble','boost','firstPerson']
@@ -2435,7 +2559,7 @@ function tick(now) {
       }
       if (state.corgiReturn <= 0) finishCorgiReturn();
     }
-    if (state.dino <= 0 && state.dinoPerson) cancelDino(); // acabou os 8s: ele some
+    if (state.dino <= 0 && state.dinoPerson) cancelDino(); // acabou os 10s: ele some
     // onça fica pra trás com o tempo (pausa se a nave do corgi levou ele)
     if (state.jaguar > 0 && !returning && !state.caught && state.rescue <= 0) {
       state.jaguar -= dt;
@@ -2504,7 +2628,9 @@ function tick(now) {
       8.1 - liftK * 1.7 + travelK * 1.1 + Math.sin(t * 2) * 0.15, -2.5 + returnZ);
     runner.rotation.y += dt * 5;
   } else runner.rotation.y = (LANES[state.lane + 1] - state.laneX) * -0.14 + curveYaw(-6);
-  runner.position.set(returnX, state.y + liftY, returnZ);
+  if (fireworkPush > 0) fireworkPush = Math.max(0, fireworkPush - dt * 1.5);
+  runner.position.set(returnX, state.y + liftY,
+    returnZ + (state.corgiReturn > 0 ? 0 : fireworkPush * 0.85)); // fogos jogam ele pra trás
 
   // ritmo da passada acompanha a velocidade (mais rápido = passada mais rápida)
   const grounded = state.y <= 0.01;
@@ -2581,6 +2707,7 @@ function tick(now) {
     (state.stumble > 0 ? Math.sin(t * 30) * 0.13 : 0) +
     Math.sin(t * 39) * 0.07 * quakeK; // desequilibra na tremedeira
   runnerPose.rotation.x = -0.09 * runAmp - airK * 0.06 + slideK * 0.78 + mountK * 0.04 +
+    fireworkPush * 0.38 + // explosão dos fogos joga o corpo pra trás
     flyK * (0.1 + Math.sin(t * 3.4) * 0.05); // balança pendurado no voo
   runner.visible = firstPersonK < 0.98 && !(state.invuln > 0 && state.corgiReturn <= 0 && !state.caught &&
     state.rescue <= 0 && state.macaw <= 0 && Math.floor(t * 9) % 2 === 0);
@@ -2617,6 +2744,7 @@ function tick(now) {
     const capyShadow = capyMesh.getObjectByName('capy-shadow');
     if (capyShadow) capyShadow.position.y = 0.03 - capyMesh.position.y;
   }
+  updateFireworks(dt); // fogos coloridos estourando na frente dele
   updateDino(dt, t); // dino comilão correndo na frente, plaquinha de quem mandou
   updateJaguar(dt, t);
   updateMonkey(dt, t); // macaco da rosa jogando as cascas
@@ -2852,10 +2980,10 @@ function buildGiftUI() {
   const keys = Object.keys(GIFTS).filter((k) => k !== 'other');
   const item = (k) => {
     const g = GIFTS[k];
-    return '<div class="ticker-item">' + giftIcon(g, 36) + '<span>' + escapeHTML(g.name) +
+    return '<div class="ticker-item">' + giftIcon(g, 50) + '<span>' + escapeHTML(g.name) +
       '<small>' + g.coins + ' moedas · ' + escapeHTML(g.desc) + '</small></span></div>';
   };
-  const shareItem = '<div class="ticker-item"><span style="font-size:36px">🦜</span><span>Compartilhar' +
+  const shareItem = '<div class="ticker-item"><span style="font-size:50px">🦜</span><span>Compartilhar' +
     '<small>grátis · arara azul te puxa pra voar e pegar mangas no céu</small></span></div>';
   const html = shareItem + keys.map(item).join('');
   els['gift-ticker-track'].innerHTML = html + html;
