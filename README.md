@@ -91,7 +91,10 @@ tropeço) · Heart Me (lontra traz vida extra + ímã de mangas por 5s;
 na janela de resgate de 10s, salva a corrida).
 
 **Atrapalham:** Rosa (o macaco aparece pendurado no cipó do lado esquerdo da pista — a notificação do presente fica à direita — e joga cascas de banana na pista, uma por uma) · Amo você (pista
-escorregadia por 5s) · Mãos fazendo coração (**câmera em primeira pessoa por 8s**: visão pelos olhos do corredor, braços balançando e pontas do cocar azul nas bordas da tela, transição suave entrando e saindo; troca de faixa, pulo e deslize continuam funcionando) · Mini
+escorregadia por 5s) · Mãos fazendo coração (**câmera em primeira pessoa por 8s**: visão pelos olhos do corredor, braços balançando e pontas do cocar azul nas bordas da tela, transição suave entrando e saindo; troca de faixa, pulo e deslize continuam funcionando) · Fogos de Artifício (5 moedas: **explosão de fogos
+coloridos na frente do corredor empurra ele 30 metros pra trás** — a
+distância diminui animado, sem passar da largada; combo conta um por
+um, cada um volta mais 30m) · Mini
 Dino (**o dinossauro aparece com plaquinha do nome e fotinha de quem
 mandou, passa correndo pelo corredor e fica na frente dele por 8s
 caçando e comendo as mangas da pista**, mastigando — as que ele come o
