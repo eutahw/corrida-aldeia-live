@@ -352,7 +352,6 @@ let jaguarMesh = null; const jaguarParts = { legs: [] };
 let jaguarPhase = 0, jaguarX = 0;
 let camY = 6.1; // altura suave da câmera (o tremor entra por cima, sem acumular)
 let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
-const edgeDecor = []; // faixas de flores/tufos das bordas (4 planos)
 const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [], mountains = [], distantTrees = [], horizonMats = [];
 const fireworkBursts = [], fireworkQueue = []; // explosões coloridas dos fogos
 const cheerSigns = []; let cheerTex = null; // plaquinhas da torcida das curtidas
@@ -384,19 +383,19 @@ function speckle(cx, w, h, colors, n, sMin, sMax) {
 const TEX = {};
 function buildTextures() {
   TEX.grass = canvasTex(256, 256, (cx, w, h) => {
-    cx.fillStyle = '#5dbb4a'; // verde fofo de manhã cx.fillRect(0, 0, w, h);
-    speckle(cx, w, h, ['#77cc5c', '#4da63e', '#93dd72', '#3f9440', '#b5e98d'], 340, 7, 27);
+    cx.fillStyle = '#3f9e35'; cx.fillRect(0, 0, w, h); // verde vivo e saturado
+    speckle(cx, w, h, ['#57b84b', '#2f7d2a', '#77cc5c', '#35702a', '#8fd45e'], 340, 7, 27);
     for (let i = 0; i < 2400; i++) { // fiozinhos de grama
-      cx.strokeStyle = ['#6fc258', '#3f8a33', '#83cc6a', '#35702a'][i % 4];
+      cx.strokeStyle = ['#57b84b', '#2f7d2a', '#77cc5c', '#27602a'][i % 4];
       cx.lineWidth = 1.4;
       const x = rnd() * w, y = rnd() * h;
       cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + (rnd() - 0.5) * 5, y - 4 - rnd() * 6); cx.stroke();
     }
-    speckle(cx, w, h, ['#ffd93b', '#ffffff', '#ff9ec4', '#ffb3d1'], 90, 1.2, 3); // florzinhas rosas/amarelas
+    speckle(cx, w, h, ['#ffd93b', '#ffffff', '#ff8c42'], 60, 1.2, 3); // florzinhas
   }, 16, 30);
   TEX.road = canvasTex(256, 256, (cx, w, h) => {
-    cx.fillStyle = '#d29a5b'; // terra clara e quente cx.fillRect(0, 0, w, h);
-    speckle(cx, w, h, ['#ad7438', '#d79a55', '#9a6535', '#e8b06e'], 340, 5, 20);
+    cx.fillStyle = '#b5793f'; cx.fillRect(0, 0, w, h); // terra quente e saturada
+    speckle(cx, w, h, ['#9a6535', '#c98d4e', '#8a5a2e', '#d9a05b'], 340, 5, 20);
     // trilhas gastas onde o povo passa (duas faixas escuras)
     [52, 204].forEach((x) => {
       const g = cx.createLinearGradient(x - 34, 0, x + 34, 0);
@@ -584,8 +583,8 @@ function buildTextures() {
   // o sol desenhado: um plano lá atrás, sem custo por quadro
   TEX.sky = canvasTex(512, 256, (cx, w, h) => {
     const g = cx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#57b6ec'); g.addColorStop(0.42, '#8fd4f5');
-    g.addColorStop(0.72, '#cdeef2'); g.addColorStop(1, '#ffe8bd'); // manhã pastel
+    g.addColorStop(0, '#2f9be8'); g.addColorStop(0.42, '#63c7f2');
+    g.addColorStop(0.72, '#a8e6f5'); g.addColorStop(1, '#ffe3a3'); // azul vivo, clarão quente
     cx.fillStyle = g; cx.fillRect(0, 0, w, h);
     const sunX = w * 0.72, sunY = h * 0.3;
     const glow = cx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 92);
@@ -707,80 +706,6 @@ function buildTextures() {
     }
   });
   TEX.treeClump.wrapS = TEX.treeClump.wrapT = THREE.ClampToEdgeWrapping;
-  // canteiro de flores das bordas: moitas rosas/amarelas/brancas sobre
-  // folhas, fundo transparente — vai numa faixa longa de cada lado da
-  // pista (2 planos no total), rolando com o cenário, sem pesar
-  TEX.flowerBed = canvasTex(256, 256, (cx, w, h) => {
-    cx.clearRect(0, 0, w, h);
-    for (let i = 0; i < 150; i++) { // folhas fofas por baixo
-      cx.fillStyle = ['#3f9440', '#57b84b', '#77cc5c', '#2f7d35'][i % 4];
-      cx.beginPath(); cx.ellipse(rnd() * w, rnd() * h, 9 + rnd() * 15, 5 + rnd() * 8, rnd() * 3, 0, 7); cx.fill();
-    }
-    const petals = ['#ff8fb8', '#ffb3d1', '#ff6fa5', '#ffd93b', '#fff6ec', '#ffab7a'];
-    for (let i = 0; i < 210; i++) { // florzinhas em cachos
-      const x = rnd() * w, y = rnd() * h, r = 3.4 + rnd() * 5.2, c = petals[i % petals.length];
-      cx.fillStyle = c;
-      for (let j = 0; j < 5; j++) {
-        const a = j / 5 * Math.PI * 2;
-        cx.beginPath(); cx.arc(x + Math.cos(a) * r * 0.72, y + Math.sin(a) * r * 0.72, r * 0.62, 0, 7); cx.fill();
-      }
-      cx.fillStyle = '#ffdf6b'; cx.beginPath(); cx.arc(x, y, r * 0.42, 0, 7); cx.fill();
-    }
-  }, 1, 26);
-  TEX.flowerBed.wrapS = THREE.ClampToEdgeWrapping;
-  // tufos de grama fofa: lâminas pastel com florzinhas, transparente
-  TEX.grassTuft = canvasTex(256, 256, (cx, w, h) => {
-    cx.clearRect(0, 0, w, h);
-    for (let i = 0; i < 90; i++) {
-      const bx = rnd() * w, by = rnd() * h;
-      for (let j = 0; j < 9; j++) {
-        cx.strokeStyle = ['#77cc5c', '#93dd72', '#57b84b', '#b5e98d'][j % 4];
-        cx.lineWidth = 2.6; cx.lineCap = 'round';
-        cx.beginPath(); cx.moveTo(bx, by);
-        cx.quadraticCurveTo(bx + (rnd() - 0.5) * 12, by - 13 - rnd() * 10,
-          bx + (rnd() - 0.5) * 22, by - 20 - rnd() * 15); cx.stroke();
-      }
-      if (i % 3 === 0) { cx.fillStyle = ['#ff9ec4', '#ffffff', '#ffd93b'][i % 3];
-        cx.beginPath(); cx.arc(bx, by - 16, 3.6, 0, 7); cx.fill(); }
-    }
-  }, 1, 26);
-  TEX.grassTuft.wrapS = THREE.ClampToEdgeWrapping;
-  // bambuzal: colmos verdes com nós e folhas, transparente (1 plano)
-  TEX.bamboo = canvasTex(256, 384, (cx, w, h) => {
-    cx.clearRect(0, 0, w, h);
-    for (let i = 0; i < 9; i++) {
-      const x = 18 + i * 27 + rnd() * 10, top = rnd() * 46, lean = (rnd() - 0.5) * 22;
-      const g = cx.createLinearGradient(x - 7, 0, x + 7, 0);
-      g.addColorStop(0, '#2f7d35'); g.addColorStop(0.45, '#63c74d'); g.addColorStop(1, '#2c6e30');
-      cx.fillStyle = g;
-      cx.beginPath(); cx.moveTo(x - 6, h); cx.lineTo(x + lean - 5, top);
-      cx.lineTo(x + lean + 5, top); cx.lineTo(x + 6, h); cx.closePath(); cx.fill();
-      cx.fillStyle = 'rgba(235,255,205,.75)'; // nós do bambu
-      for (let y = top + 34; y < h; y += 42) cx.fillRect(x + lean * (1 - y / h) - 6, y, 12, 3.4);
-      for (let j = 0; j < 15; j++) { // folhas fininhas
-        const ly = top + rnd() * h * 0.55, dir = rnd() < 0.5 ? -1 : 1;
-        cx.strokeStyle = ['#57b84b', '#77cc5c', '#3f9440'][j % 3]; cx.lineWidth = 3.4; cx.lineCap = 'round';
-        cx.beginPath(); cx.moveTo(x + lean * (1 - ly / h), ly);
-        cx.quadraticCurveTo(x + dir * 22, ly - 8, x + dir * (34 + rnd() * 22), ly + 7 + rnd() * 12); cx.stroke();
-      }
-    }
-  });
-  TEX.bamboo.wrapS = TEX.bamboo.wrapT = THREE.ClampToEdgeWrapping;
-  // placa de madeira com florzinha e grafismo (sem texto)
-  TEX.sign = canvasTex(192, 128, (cx, w, h) => {
-    cx.fillStyle = '#c98d4e'; cx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 60; i++) { cx.strokeStyle = ['#a9743f', '#e0aa66'][i % 2]; cx.lineWidth = 1.6;
-      const y = rnd() * h; cx.beginPath(); cx.moveTo(0, y); cx.lineTo(w, y + (rnd() - 0.5) * 7); cx.stroke(); }
-    cx.strokeStyle = '#8a5a2e'; cx.lineWidth = 7; cx.strokeRect(4, 4, w - 8, h - 8);
-    cx.fillStyle = '#ff8fb8';
-    for (let j = 0; j < 5; j++) { const a = j / 5 * Math.PI * 2;
-      cx.beginPath(); cx.arc(38 + Math.cos(a) * 11, 38 + Math.sin(a) * 11, 10, 0, 7); cx.fill(); }
-    cx.fillStyle = '#ffdf6b'; cx.beginPath(); cx.arc(38, 38, 8, 0, 7); cx.fill();
-    cx.strokeStyle = '#8f2d1e'; cx.lineWidth = 5; // grafismo
-    cx.beginPath(); cx.moveTo(78, 88); cx.lineTo(104, 52); cx.lineTo(130, 88); cx.lineTo(104, 104); cx.closePath(); cx.stroke();
-    cx.beginPath(); cx.moveTo(142, 66); cx.lineTo(172, 66); cx.moveTo(160, 50); cx.lineTo(176, 66); cx.lineTo(160, 82); cx.stroke();
-  });
-  TEX.sign.wrapS = TEX.sign.wrapT = THREE.ClampToEdgeWrapping;
 }
 function texMat(tex, color) {
   return new THREE.MeshLambertMaterial({ map: tex, color: color === undefined ? 0xffffff : color });
@@ -924,10 +849,10 @@ function buildHorizon() {
   scene.add(sky); mountains.push(sky);
   const layers = [
     // cordilheira longe e perto (a perto espelhada, pra não repetir)
-    { tex: TEX.mountainRange, kind: 'mountain', w: 300, h: 46, y: 16.5, z: -132, flip: 1, opacity: 0.86, curve: 0.26, order: -4 },
-    { tex: TEX.mountainRange, kind: 'mountain', w: 262, h: 34, y: 12, z: -116, flip: -1, opacity: 0.9, curve: 0.36, order: -3 },
+    { tex: TEX.mountainRange, kind: 'mountain', w: 300, h: 46, y: 16.5, z: -132, flip: 1, opacity: 1, curve: 0.26, order: -4 },
+    { tex: TEX.mountainRange, kind: 'mountain', w: 262, h: 34, y: 12, z: -116, flip: -1, opacity: 1, curve: 0.36, order: -3 },
     // faixa de mata fechando o fundo, em duas profundidades
-    { tex: TEX.distantForest, kind: 'forest', w: 244, h: 20, y: 6.8, z: -102, flip: 1, opacity: 0.9, curve: 0.48, order: -2 },
+    { tex: TEX.distantForest, kind: 'forest', w: 244, h: 20, y: 6.8, z: -102, flip: 1, opacity: 1, curve: 0.48, order: -2 },
     { tex: TEX.distantForest, kind: 'forest', w: 224, h: 15, y: 4.8, z: -94, flip: -1, opacity: 1, curve: 0.58, order: -1 }
   ];
   layers.forEach((L) => {
@@ -1108,18 +1033,18 @@ function initThree() {
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
   if ('toneMapping' in renderer && THREE.ACESFilmicToneMapping !== undefined) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping; // cor mais viva, sem estourar
-    renderer.toneMappingExposure = 1.09; // luz suave de manhã, sem estourar
+    renderer.toneMappingExposure = 1.09; // cor viva, sem estourar
   }
   buildTextures();
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8fd4f5);
-  scene.fog = new THREE.Fog(0xcdeef2, 26, 92); // desfoque de fundo barato: névoa clarinha desfaz o longe, pista/personagem nítidos
+  scene.fog = new THREE.Fog(0x8fd4f5, 34, 108); // desfoque leve de fundo: névoa na cor do céu desfaz o longe, pista/personagem nítidos
   camera = new THREE.PerspectiveCamera(62, 1, 0.1, 160);
   camera.position.set(0, 5.4, 8.6);
   camera.lookAt(0, 1.4, -8);
   scene.add(camera); // pra pendurar braços/cocar da primeira pessoa nela
-  hemi = new THREE.HemisphereLight(0xfff2d8, 0x6fbf57, 1.16); // céu creme + grama fofa scene.add(hemi);
-  sun = new THREE.DirectionalLight(0xffdfae, 1.42); // sol quentinho e suave
+  hemi = new THREE.HemisphereLight(0xd8f3ff, 0x3f8a33, 1.05); scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xffd9a0, 1.55); // sol quente e vivo
   sun.position.set(11, 19, 7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -1148,24 +1073,6 @@ function initThree() {
   roadMesh.receiveShadow = true;
   roadMesh.userData.basePos = roadGeo.attributes.position.array.slice();
   scene.add(roadMesh);
-
-  // bordas vivas estilo diorama: canteiro de flores rosas colado na
-  // pista + faixa de tufos de grama fofa logo atrás, dos dois lados.
-  // São 4 planos longos segmentados (dobram na curva e rolam com a
-  // textura junto do cenário): flores sem centenas de objetos.
-  [[-4.95, TEX.flowerBed, 1.7, 0.045], [4.95, TEX.flowerBed, 1.7, 0.045],
-   [-6.35, TEX.grassTuft, 2.3, 0.035], [6.35, TEX.grassTuft, 2.3, 0.035]
-  ].forEach(([x, tex, wdt, y]) => {
-    const geo = new THREE.PlaneGeometry(wdt, 180, 1, 72);
-    geo.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-      map: tex, transparent: true, alphaTest: 0.04, depthWrite: false
-    }));
-    m.position.set(x, y, -62);
-    m.renderOrder = 1;
-    m.userData.basePos = geo.attributes.position.array.slice();
-    scene.add(m); edgeDecor.push(m);
-  });
 
   // horizonte fechado (montanhas + mata distante 2D) + nuvens em parallax
   buildHorizon();
@@ -2027,49 +1934,18 @@ function makeOca() {
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
-function makeBamboo() { // bambuzal ocasional: 2 planos cruzados, barato
-  const g = new THREE.Group();
-  const m = new THREE.MeshLambertMaterial({ map: TEX.bamboo, transparent: true,
-    alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false });
-  [0, Math.PI / 2.6].forEach((ry) => {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 6.4), m);
-    p.position.y = 3.1; p.rotation.y = ry; g.add(p);
-  });
-  g.userData.swayParts = [];
-  g.children.forEach((p, i) => { p.userData.baseX = 0; p.userData.baseY = 3.1;
-    p.userData.swayPhase = i * 1.9; g.userData.swayParts.push(p); });
-  return g;
-}
-function makeSign(side) { // placa de madeira na beira, virada pra pista
-  const g = new THREE.Group();
-  const post = cyl(0.09, 0.11, 1.9, 0xffffff, 0, 0.95, 0);
-  post.material = texMat(TEX.bark); g.add(post);
-  const board = box(1.55, 1.0, 0.09, 0xffffff, 0, 1.95, 0);
-  board.material = texMat(TEX.sign); board.rotation.z = -0.04; g.add(board);
-  const arrow = box(1.15, 0.3, 0.08, 0xffffff, -side * 0.18, 1.22, 0);
-  arrow.material = texMat(TEX.plank, 0xe8c493); arrow.rotation.z = side * 0.1; g.add(arrow);
-  const flower = ball(0.16, 0xff8fb8, 0.62, 2.5, 0.08); g.add(flower);
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return g;
-}
 function spawnScenery(z) {
   const mata = state.zone === 'mata';
   sceneryCount += 1;
   for (const side of [-1, 1]) {
     const r = Math.random();
     let obj;
-    // de vez em quando: bambuzal de um lado, placa de madeira do outro
-    if (sceneryCount % 7 === 3 && side === (sceneryCount % 14 === 3 ? -1 : 1)) obj = makeBamboo();
-    else if (!mata && sceneryCount % 9 === 5 && side === (sceneryCount % 18 === 5 ? 1 : -1)) obj = makeSign(side);
-    else if (!mata && r < 0.16) obj = makeOca();
+    if (!mata && r < 0.16) obj = makeOca();
     else obj = makeTree(mata || r > 0.7);
-    const dist = obj && obj.children.length && obj.children[0].material && obj.children[0].material.map === TEX.bamboo
-      ? 7.2 + Math.random() * 2.5
-      : mata ? 5.4 + Math.random() * 2.4 : 6.4 + Math.random() * 7;
-    const isSign = obj.children.some((c) => c.material && c.material.map === TEX.sign);
-    obj.position.set(side * (isSign ? 5.1 : dist), 0, z + (Math.random() * 2 - 1));
+    const dist = mata ? 5.4 + Math.random() * 2.4 : 6.4 + Math.random() * 7;
+    obj.position.set(side * dist, 0, z + (Math.random() * 2 - 1));
     obj.userData.baseX = obj.position.x;
-    obj.userData.baseRotY = isSign ? -side * 0.35 : Math.random() * Math.PI * 2;
+    obj.userData.baseRotY = Math.random() * Math.PI * 2;
     obj.userData.swayPhase = Math.random() * Math.PI * 2;
     placeOnTrack(obj);
     scene.add(obj); scenery.push(obj);
@@ -3532,7 +3408,7 @@ function shootArrow() {
 
 // ------------------------------------------------------------- zonas
 const ZONES = {
-  estrada: { sky:new THREE.Color(0x8fd4f5), fog:[26, 92], ground:new THREE.Color(0xffffff), cloud:new THREE.Color(0xffffff), mountain:new THREE.Color(0xffffff), forest:new THREE.Color(0xffffff), sun:1.42, hemi:1.16, label:'🌤️ Estrada da aldeia' },
+  estrada: { sky:new THREE.Color(0x8fd4f5), fog:[34, 108], ground:new THREE.Color(0xffffff), cloud:new THREE.Color(0xffffff), mountain:new THREE.Color(0xffffff), forest:new THREE.Color(0xffffff), sun:1.55, hemi:1.05, label:'🌤️ Estrada da aldeia' },
   mata:    { sky:new THREE.Color(0x2e6b4a), fog:[14, 62], ground:new THREE.Color(0xb7d8a4), cloud:new THREE.Color(0x729e82), mountain:new THREE.Color(0x7d9a8c), forest:new THREE.Color(0x86a98f), sun:0.78, hemi:0.72, label:'🌳 Mata fechada!' }
 };
 function setZone(zone) {
@@ -3720,7 +3596,7 @@ function tick(now) {
 
   updateCurve(dt);
   const move = state.running && state.corgiReturn <= 0 ? state.speed * dt : 0;
-  if (groundMesh) { bendGround(groundMesh); bendGround(roadMesh); for (const m of edgeDecor) bendGround(m); }
+  if (groundMesh) { bendGround(groundMesh); bendGround(roadMesh); }
   updateClouds(dt, move); // nuvens vêm contra, em parallax com o cenário
   updateHorizon(move, t); // montanhas acompanham a curva; mata 2D recicla dos lados
   updateSkyLife(dt, move, t); // poeira/folhas no ar + passarinhos no céu
@@ -3931,8 +3807,6 @@ function tick(now) {
   if (move > 0) {
     TEX.road.offset.y += move * 22 / 180;
     TEX.grass.offset.y += move * 30 / 180;
-    TEX.flowerBed.offset.y += move * 26 / 180; // flores/tufos rolam junto
-    TEX.grassTuft.offset.y += move * 26 / 180;
   }
   sceneryTimer -= move;
   if (move > 0 && sceneryTimer <= 0) { sceneryTimer = 4.2; spawnScenery(-96); }
