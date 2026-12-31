@@ -220,7 +220,7 @@ assert(game.includes('manga flutuando: sobe e desce de leve') &&
   game.includes('s.userData.leaf.rotation.z'),
   'manga flutua girando e balança a folhinha');
 assert(html.includes('>MANGAS</span>') && html.includes('🥭 0') &&
-  game.includes("els.seeds.textContent = '🥭 ' + state.seeds") &&
+  game.includes("hudSet('seeds', els.seeds, '🥭 ' + state.seeds)") &&
   game.includes('<span>MANGAS</span>'),
   'HUD e tela de fim contam mangas');
 assert(!game.includes("desc:'+20 mangas'") && !game.includes("toast('🥭 +20 mangas!')") &&
@@ -357,8 +357,9 @@ assert(game.includes('let firstPersonK = 0') &&
   game.includes('dt / 0.65') &&
   game.includes('const fpBlend = firstPersonK * firstPersonK * (3 - 2 * firstPersonK)'),
   'transição suave de câmera entrando e saindo, sem corte seco');
-assert(game.includes('const eyePos = {') && game.includes('const eyeLook = {') &&
-  game.includes('eyePos.x - camPos.x') && game.includes('eyeLook.z - camLook.z'),
+assert(game.includes('const eyeX =') && game.includes('const eyeLookX =') &&
+  game.includes('camX + (eyeX - camX) * fpBlend') &&
+  game.includes('-8 + (-20 + 8) * fpBlend'),
   'câmera mistura posição atrás dele com os olhos do corredor');
 assert(game.includes('function buildFirstPersonOverlay') &&
   game.includes('camera.add(fpOverlay)') &&
@@ -504,7 +505,7 @@ assert(game.includes('function receiveLikes(ev)') &&
 assert(html.includes('id="likes-fill"') && html.includes('id="likes-count">0/100') &&
   css.includes('#likes{') && css.includes('#likes-fill{'),
   'barrinha de curtidas visível na tela (❤️ 0/100)');
-assert(game.includes("els['likes-count'].textContent = state.likes + '/' + LIKE_GOAL"),
+assert(game.includes("hudSet('likesC', els['likes-count'], state.likes + '/' + LIKE_GOAL)"),
   'contador da barrinha atualiza (ex.: 37/100)');
 assert(game.includes('function startCheer()') &&
   game.includes('state.boost = Math.max(state.boost, 5)') &&
@@ -600,6 +601,37 @@ assert(game.includes('visibilitychange') && game.includes('trocou de app: pausa 
   'trocou de app/aba: pausa sozinho');
 assert(game.includes('state.paused = false; syncPauseUI();'),
   'começar/terminar corrida limpa o pause e o botão');
+
+// performance pra transmissão: 30 FPS constantes, pixel ratio 1.5,
+// sombra PCF comum, menos partículas e loop sem alocação por quadro
+assert(game.includes('const TARGET_FPS = 30') &&
+  game.includes('const FRAME_MS = 1000 / TARGET_FPS') &&
+  game.includes('now - clock.last < FRAME_MS - 1'),
+  'teto de 30 FPS: quadro constante pro encoder da live');
+assert(game.includes('Math.min(window.devicePixelRatio || 1, 1.5)'),
+  'pixel ratio no máximo 1.5');
+assert(game.includes('THREE.PCFShadowMap') && !game.includes('PCFSoftShadowMap'),
+  'sombra PCF comum, sem a soft cara por pixel');
+assert(game.includes('const n = 60; // faísca um pouquinho maior') &&
+  game.includes('const vel = new Float32Array(n * 3)'),
+  'fogos com menos partículas e velocidade em array, sem objeto por faísca');
+assert(game.includes('const matCache = new Map(), geoCache = new Map()') &&
+  game.includes('function sharedGeo'),
+  'materiais/geometrias das primitivas compartilhados entre spawns');
+assert(game.includes('mesh.userData.bentCurve') &&
+  game.includes('Math.abs(mesh.userData.bentCurve - state.curve) < 0.0004'),
+  'chão/estrada só dobram de novo quando a curva muda');
+assert(game.includes('const hudCache = {}') && game.includes('function hudSet'),
+  'HUD só escreve no DOM quando o valor muda');
+assert(!game.includes('state.active = state.active.filter') &&
+  game.includes('compacta no lugar, sem array novo por quadro'),
+  'efeitos ativos expiram sem array novo por quadro');
+assert(game.includes('arrowGoal') && game.includes('arrowDir.subVectors') &&
+  !game.includes('const goal = new THREE.Vector3'),
+  'flecha reaproveita vetores, sem Vector3 novo por quadro');
+assert(game.includes('ROAD_TINT[state.zone]') &&
+  !game.includes('roadMat.color.lerp(new THREE.Color'),
+  'blendZone sem Color novo por quadro');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
