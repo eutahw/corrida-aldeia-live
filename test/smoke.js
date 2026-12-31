@@ -670,25 +670,22 @@ assert(game.includes('skyBirds') && game.includes('passarinhos longe cruzando o 
   'passarinhos cruzando o céu ao longe');
 assert(game.includes('updateSkyLife(dt, move, t)'),
   'vida no ar atualiza no loop, sem alocar por quadro');
-// diorama fofo da referência: flores/tufos nas bordas, bambuzal, placa,
-// luz suave de manhã e desfoque de fundo barato (sem pós-processamento)
-assert(game.includes('TEX.flowerBed') && game.includes('TEX.grassTuft') &&
-  game.includes('edgeDecor') && game.includes('TEX.flowerBed.offset.y'),
-  'canteiros de flores e tufos de grama fofa nas bordas, rolando com o cenário');
-assert(game.includes('function makeBamboo') && game.includes('TEX.bamboo') &&
-  game.includes('sceneryCount % 7'),
-  'bambuzal ocasional na beira da pista');
-assert(game.includes('function makeSign') && game.includes('TEX.sign') &&
-  game.includes('sceneryCount % 9'),
-  'placa de madeira ocasional na beira da pista');
-assert(game.includes('luz suave de manhã') && game.includes('0xffdfae'),
-  'luz suave e quente de manhã');
-assert(game.includes('desfoque de fundo barato') &&
-  game.includes('new THREE.Fog(0xcdeef2, 26, 92)'),
-  'fundo desfocado com névoa clarinha, pista/personagem nítidos');
-assert(css.includes('profundidade de campo barata') && css.includes('blur(26px)') &&
-  css.includes('#vignette::before'),
-  'flores desfocadas nos cantos via CSS, sem pós-processamento');
+// pacote diorama revertido a pedido do Tahw (textura feia): sem
+// canteiros/tufos/bambu/placa nem flores desfocadas nos cantos;
+// volta o visual vivo anterior, com desfoque leve de fundo
+assert(!game.includes('TEX.flowerBed') && !game.includes('TEX.grassTuft') &&
+  !game.includes('edgeDecor') && !game.includes('function makeBamboo') &&
+  !game.includes('function makeSign') && !game.includes('TEX.bamboo') &&
+  !game.includes('TEX.sign'),
+  'sem canteiros/tufos/bambu/placa do pacote diorama');
+assert(!css.includes('blur(26px)') && !css.includes('#vignette::before'),
+  'sem véu/flores desfocadas nos cantos via CSS');
+assert(game.includes("cx.fillStyle = '#3f9e35'; cx.fillRect(0, 0, w, h)") &&
+  game.includes("cx.fillStyle = '#b5793f'; cx.fillRect(0, 0, w, h)"),
+  'grama/estrada de volta às cores vivas saturadas, com fundo pintado');
+assert(game.includes('desfoque leve de fundo') &&
+  game.includes('new THREE.Fog(0x8fd4f5, 34, 108)'),
+  'desfoque leve de fundo com névoa na cor do céu, pista/personagem nítidos');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
