@@ -2,7 +2,13 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#79c7e3;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;touch-action:none;user-select:none}
 #app{position:fixed;inset:0}
 #game{position:absolute;inset:0;width:100%;height:100%;display:block}
-#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 62%,rgba(20,40,20,.35));z-index:2}
+/* profundidade de campo barata (sem pós-processamento): véu clarinho
+   no fundo/topo + flores rosas desfocadas nos cantos de baixo, igual
+   foto de diorama — centro da pista e personagem ficam nítidos */
+#vignette{position:absolute;inset:0;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,rgba(205,238,242,.34),rgba(205,238,242,.1) 26%,transparent 44%),radial-gradient(ellipse at center,transparent 60%,rgba(46,74,38,.28));z-index:2}
+#vignette::before,#vignette::after{content:"";position:absolute;bottom:-9vh;width:52vw;height:30vh;border-radius:50%;filter:blur(26px);opacity:.55}
+#vignette::before{left:-16vw;background:radial-gradient(circle at 30% 60%,#ffb3d1 0 18%,#ff8fb8 34%,transparent 68%),radial-gradient(circle at 68% 42%,#ffd3e4 0 14%,#ff9ec4 32%,transparent 64%)}
+#vignette::after{right:-16vw;background:radial-gradient(circle at 70% 60%,#ffb3d1 0 18%,#ff8fb8 34%,transparent 68%),radial-gradient(circle at 32% 42%,#fff0b8 0 12%,#ffd93b 28%,transparent 60%)}
 #dark{position:absolute;inset:0;background:#02030f;opacity:0;pointer-events:none;z-index:5;transition:opacity 1s}
 .hidden{display:none!important}
 /* HUD */
