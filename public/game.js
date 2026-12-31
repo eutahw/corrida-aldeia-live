@@ -16,7 +16,7 @@ const els = {};
 // ------------------------------------------------------------- presentes
 // help=true ajuda, false atrapalha. dur = segundos ocupando 1 dos 3 slots.
 const GIFTS = {
-  gg:           { name:'GG', coins:1, help:true, dur:2, img:'img/gg.png', desc:'+20 mangas', weight:10 },
+  gg:           { name:'GG', coins:1, help:false, dur:8, img:'img/gg.png', desc:'preguiça pendurada joga pedras na sua faixa por 8s', weight:15 },
   candy_cane:   { name:'Bengala Doce', coins:1, help:true, dur:7, emoji:'🍬', desc:'escudo contra tropeço por 7s', weight:10 },
   perfume:      { name:'Perfume', coins:20, help:true, dur:6, emoji:'🌸', desc:'fôlego: velocidade extra sem tropeçar', weight:20 },
   capybara:     { name:'Capivara', coins:30, help:true, dur:10, img:'img/capybara.png', desc:'monta na capivara por 10s: ela derruba tudo', weight:60 },
@@ -45,7 +45,7 @@ const state = {
   record:Number(localStorage.getItem('corrida-aldeia-recorde') || 0),
   chaos:0, invasion:0, invasionKind:0, zone:'estrada', zoneDist:0,
   active:[], queue:[], heroes:{}, villains:{}, sound:localStorage.getItem('corrida-som') !== 'nao',
-  corgiReturn:0, corgiResetDone:false, bow:0, shield:0, magnet:0, capy:0, slippery:0, quake:0, dark:0, hurricane:0, dino:0,
+  corgiReturn:0, corgiResetDone:false, bow:0, shield:0, magnet:0, capy:0, slippery:0, quake:0, dark:0, hurricane:0, dino:0, sloth:0,
   curve:0, curveTarget:0, curveDist:0, boost:0, speedMark:0,
   // onça perseguidora: jaguar = segundos visível atrás, jaguarThreat =
   // perseguição causada por tropeço (tropeçar de novo com ela colada = pega)
@@ -62,6 +62,8 @@ const state = {
   macaw:0, macawQueue:[], macawPerson:null,
   // mini dino: corre na frente com plaquinha de quem mandou, comendo mangas
   dinoPerson:null, dinoEaten:0,
+  // GG: preguiça pendurada no galho jogando pedras na faixa do jogador
+  slothPerson:null,
   // mãos fazendo coração: câmera em primeira pessoa por 11s
   firstPerson:0,
   // fogos de artifício: metros que ainda faltam empurrar pra trás
@@ -266,6 +268,12 @@ const sfx = {
     [880, 1170, 930, 1320].forEach((f, i) => tone(f, 0.09, 'square', 0.055, f * 0.72, i * 0.09));
   },
   throwBanana:() => noise(0.22, 0.07, 1800),
+  sloth:() => { // preguiça acordando devagar: grunhido grave e arrastado
+    tone(210, 0.55, 'triangle', 0.1, 130); tone(160, 0.6, 'sine', 0.09, 105, 0.28);
+    noise(0.4, 0.04, 700, 0.1);
+  },
+  throwRock:() => noise(0.26, 0.08, 1300), // pedra cortando o ar
+  rockLand:() => { noise(0.18, 0.16, 420); tone(95, 0.22, 'sine', 0.14, 55); },
   macaw:() => { // gritinho de arara: áspero, subindo e descendo
     tone(1450, 0.22, 'sawtooth', 0.07, 2100); tone(1900, 0.28, 'sawtooth', 0.06, 1100, 0.16);
     noise(0.3, 0.045, 3200);
@@ -293,6 +301,7 @@ const sfx = {
 // ------------------------------------------------------------- three.js
 let renderer, scene, camera, runner, runnerPose, capyMesh, dinoMesh, shipMesh, shipSprite;
 let monkeyMesh = null; const monkeyParts = {}; let monkeyAnim = null;
+let slothMesh = null; const slothParts = {}; let slothAnim = null;
 let macawMesh = null; const macawParts = { wings: [], tail: [] };
 const dinoParts = { legs: [], arms: [], spikes: [] };
 let dinoX = 0, dinoZ = -6.5, dinoPhase = 0, dinoChew = 0;
@@ -1187,6 +1196,83 @@ function buildCompanions() {
   monkeyShadow.rotation.x = -Math.PI / 2; monkeyShadow.position.y = -1.18;
   monkeyShadow.name = 'monkey-shadow'; monkeyMesh.add(monkeyShadow);
   monkeyMesh.visible = false; scene.add(monkeyMesh);
+
+  // GG: preguiça pendurada num galho na beira esquerda da pista (a
+  // notificação fica à direita), um pouco mais ao fundo que o macaco
+  // da rosa pra os dois poderem aparecer juntos sem se tampar. Ela
+  // fica pendurada pelos braços compridos e joga pedras com o braço
+  // voltado pra pista, mirando a faixa em que o jogador estiver.
+  slothMesh = new THREE.Group();
+  const slothTrunk = cyl(0.3, 0.42, 7.4, 0xffffff, -2.15, 2.1, -0.25);
+  slothTrunk.material = texMat(TEX.bark); slothMesh.add(slothTrunk);
+  const slothBranch = cyl(0.13, 0.19, 4.6, 0xffffff, -0.25, 3.48, -0.18);
+  slothBranch.material = texMat(TEX.bark);
+  slothBranch.rotation.z = Math.PI / 2 - 0.05; slothMesh.add(slothBranch);
+  [[-2.5, 5.15, -0.3, 0.95], [-1.55, 5.5, -0.35, 0.8], [1.55, 3.85, -0.3, 0.55],
+   [-2.9, 4.1, -0.2, 0.7]].forEach((p) => {
+    const leafBall = ball(p[3], 0xffffff, p[0], p[1], p[2]);
+    leafBall.material = texMat(TEX.leaf); leafBall.scale.y = 0.72;
+    slothMesh.add(leafBall);
+  });
+  const slothBody = new THREE.Group();
+  slothBody.position.set(0, 0, 0); slothParts.body = slothBody; slothMesh.add(slothBody);
+  const slothFur = mat(0x8a7a63), slothDark = mat(0x6b5b45), slothCream = mat(0xe9dcc3);
+  const sTorso = ball(0.58, 0x8a7a63, 0, 1.92, 0);
+  sTorso.material = slothFur; sTorso.scale.set(0.92, 1.18, 0.8); slothBody.add(sTorso);
+  const sBelly = ball(0.42, 0xe9dcc3, 0, 1.82, 0.34);
+  sBelly.material = slothCream; sBelly.scale.set(0.8, 1.05, 0.5); slothBody.add(sBelly);
+  const sHead = new THREE.Group();
+  sHead.position.set(0, 2.78, 0.08); slothParts.head = sHead; slothBody.add(sHead);
+  const sSkull = ball(0.44, 0x8a7a63, 0, 0, 0);
+  sSkull.material = slothFur; sSkull.scale.set(0.98, 0.92, 0.9); sHead.add(sSkull);
+  const sFace = ball(0.36, 0xe9dcc3, 0, -0.03, 0.28);
+  sFace.material = slothCream; sFace.scale.set(0.92, 0.84, 0.55); sHead.add(sFace);
+  [-1, 1].forEach((sd) => { // máscara escura inclinada em volta dos olhos
+    const patch = ball(0.15, 0x4a3a28, sd * 0.18, 0.1, 0.46);
+    patch.scale.set(0.75, 1.35, 0.4); patch.rotation.z = sd * -0.5; sHead.add(patch);
+    sHead.add(ball(0.055, 0x140b04, sd * 0.17, 0.12, 0.56));
+    sHead.add(ball(0.02, 0xffffff, sd * 0.15, 0.16, 0.6));
+  });
+  sHead.add(ball(0.09, 0x3a2c1c, 0, -0.12, 0.58)); // focinho
+  const sMouth = box(0.26, 0.045, 0.04, 0x5d4630, 0, -0.3, 0.55);
+  sMouth.rotation.z = 0.1; sHead.add(sMouth); // sorrisinho sonolento
+  // braço esquerdo comprido segurando o galho (ela vive pendurada)
+  const slothHold = new THREE.Group(); slothHold.position.set(-0.5, 2.55, 0.05); slothBody.add(slothHold);
+  const holdUpperS = cyl(0.11, 0.09, 1.05, 0x8a7a63, -0.08, 0.48, 0);
+  holdUpperS.material = slothFur; holdUpperS.rotation.z = 0.16; slothHold.add(holdUpperS);
+  slothHold.add(ball(0.15, 0x6b5b45, -0.16, 1.02, 0.02)); // garra no galho
+  // braço direito (pra pista) arremessa as pedras: nasce apontando pra
+  // cima segurando o galho e gira pra baixo no arremesso
+  const slothThrow = new THREE.Group();
+  slothThrow.position.set(0.52, 2.55, 0.12); slothParts.throwArm = slothThrow; slothBody.add(slothThrow);
+  const throwUpperS = cyl(0.11, 0.09, 0.85, 0x8a7a63, 0, 0.4, 0);
+  throwUpperS.material = slothFur; slothThrow.add(throwUpperS);
+  const slothFore = new THREE.Group(); slothFore.position.y = 0.82; slothThrow.add(slothFore);
+  const foreMeshS = cyl(0.09, 0.075, 0.6, 0x6b5b45, 0, 0.28, 0);
+  foreMeshS.material = slothDark; slothFore.add(foreMeshS);
+  slothFore.add(ball(0.14, 0xe9dcc3, 0, 0.62, 0.02)); // mão
+  const heldRock = ball(0.24, 0xffffff, 0, 0.82, 0.06);
+  heldRock.material = texMat(TEX.stone); heldRock.scale.set(1.1, 0.85, 1);
+  slothParts.heldRock = heldRock; slothFore.add(heldRock);
+  [-1, 1].forEach((sd) => { // perninhas penduradas, balançando devagar
+    const legPivot = new THREE.Group(); legPivot.position.set(sd * 0.32, 1.35, 0.08);
+    slothBody.add(legPivot);
+    if (!slothParts.legs) slothParts.legs = [];
+    slothParts.legs.push({ pivot: legPivot, side: sd });
+    const thigh = cyl(0.14, 0.11, 0.6, 0x8a7a63, sd * 0.06, -0.28, 0.04);
+    thigh.material = slothFur; thigh.rotation.z = sd * 0.2; legPivot.add(thigh);
+    const foot = ball(0.14, 0xe9dcc3, sd * 0.16, -0.66, 0.18);
+    foot.scale.set(0.85, 0.55, 1.4); legPivot.add(foot);
+  });
+  // plaquinha com nome (e fotinha em círculo) de quem mandou o GG
+  Object.assign(slothParts, makeNameTag(4.55));
+  slothMesh.add(slothParts.tag);
+  slothMesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  const slothShadow = new THREE.Mesh(new THREE.CircleGeometry(0.75, 18),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 }));
+  slothShadow.rotation.x = -Math.PI / 2; slothShadow.position.y = 0.03;
+  slothShadow.name = 'sloth-shadow'; slothMesh.add(slothShadow);
+  slothMesh.visible = false; scene.add(slothMesh);
   // mini dino comilão: passa correndo na frente do corredor comendo
   // as mangas da pista, com plaquinha do nome/foto de quem mandou
   dinoMesh = new THREE.Group();
@@ -1409,6 +1495,11 @@ function drawNameTag(parts, person, subtitle, fallbackColor, stillCurrent) {
 function drawMacawTag(person) {
   drawNameTag(macawParts, person, 'compartilhou a live! 🦜', '#1464d2',
     () => state.macawPerson === person);
+}
+// Plaquinha da preguiça: nome e fotinha de quem mandou o GG.
+function drawSlothTag(person) {
+  drawNameTag(slothParts, person, 'tá jogando pedras na sua faixa! 🦥', '#6b5b45',
+    () => state.slothPerson === person);
 }
 // Plaquinha do dino: nome e fotinha de quem mandou o Mini Dino.
 function drawDinoTag(person) {
@@ -1710,6 +1801,15 @@ function makeObstacle(type) {
     shine.rotation.x = -Math.PI / 2; shine.position.set(0.2, 0.055, 0.3); g.add(shine);
   } else if (type === 'banana') {
     g.add(makeBananaPeel());
+  } else if (type === 'sloth_rock') {
+    // pedra da preguiça: bloco de pedra menor que a pedra da pista,
+    // mas grande o bastante pra derrubar quem ficar na faixa
+    const r = ball(0.52, 0xffffff, 0, 0.42, 0);
+    r.material = texMat(TEX.stone); r.scale.set(1.12, 0.85, 1); r.rotation.y = Math.random() * 3; g.add(r);
+    const r2 = ball(0.3, 0xffffff, 0.42, 0.22, 0.26);
+    r2.material = texMat(TEX.stone, 0xcfd4d9); g.add(r2);
+    const r3 = ball(0.22, 0xffffff, -0.45, 0.16, 0.3);
+    r3.material = texMat(TEX.stone, 0xb9bfc6); g.add(r3);
   } else if (type === 'animal') {
     // bicho da invasão do Caos: jacaré, onça ou jiboia, virado pra
     // frente (-z); ao atravessar, o grupo gira pro lado do movimento
@@ -1860,6 +1960,103 @@ function updateMonkey(dt, t) {
     monkeyAnim.next += 1;
   }
   if (at >= 4.9) cancelMonkeyThrow();
+}
+
+
+// GG (1 moeda): a preguiça aparece pendurada no galho da beira da
+// pista, com a plaquinha do nome/foto de quem mandou, e por 8s joga
+// pedras mirando a faixa em que o jogador estiver a cada arremesso.
+// A pedra voa em arco da mão dela e só vira obstáculo quando pousa:
+// encostar tropeça (escudo/capivara/invencibilidade/voo protegem,
+// igual aos outros obstáculos), então tem que trocar de faixa/pular.
+function startSloth(person) {
+  state.sloth = 8; state.slothPerson = person;
+  slothAnim = { nextThrow: 0.85, lastThrow: -9, thrown: 0, x: -7.6, z: -24 };
+  if (slothMesh) slothMesh.visible = true;
+  if (slothParts.heldRock) slothParts.heldRock.visible = true;
+  drawSlothTag(person);
+  sfx.sloth();
+  toast('🦥 A preguiça de ' + person.from + ' tá jogando pedras na sua faixa!', 2800);
+}
+function cancelSloth(removeRocks) {
+  state.sloth = 0; state.slothPerson = null; slothAnim = null;
+  if (slothMesh) slothMesh.visible = false;
+  if (removeRocks) { // nova corrida/corgi/fim: pedra voando não continua
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      if (obstacles[i].userData.type === 'sloth_rock') {
+        scene.remove(obstacles[i]); obstacles.splice(i, 1);
+      }
+    }
+  }
+}
+function throwSlothRock() {
+  if (!slothAnim) return;
+  const lane = state.lane; // mira a faixa em que ele estiver AGORA
+  const z = -(30 + state.speed * 0.45);
+  const o = spawnObstacle('sloth_rock', lane, z);
+  const fromX = slothAnim.x + 0.85, fromY = 3.55, fromZ = slothAnim.z + 0.35;
+  o.userData.hit = true; // voando ainda não derruba ninguém
+  o.userData.flying = {
+    t: 0, dur: 0.7, fromX, fromY, fromZ,
+    toX: LANES[lane + 1], toZ: z
+  };
+  o.userData.baseX = fromX;
+  o.position.set(fromX, fromY, fromZ);
+  placeOnTrack(o);
+  sfx.throwRock();
+}
+function updateSloth(dt, t) {
+  if (!slothMesh) return;
+  const active = state.sloth > 0 && state.running && !!slothAnim;
+  slothMesh.visible = active;
+  if (!active) return;
+  if (state.rescue > 0 || state.caught || state.corgiReturn > 0) return; // congela
+  const at = 8 - state.sloth;
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  // entra balançando do fundo da mata, fica pendurada e sai no fim
+  const enterK = smooth(0, 0.7, at), exitK = smooth(7.25, 8, at);
+  let x = lerp(-7.6, -4.35, enterK);
+  x = lerp(x, -7.8, exitK);
+  const z = -24;
+  slothAnim.x = x; slothAnim.z = z;
+  slothMesh.position.set(x + curveOffset(z), Math.sin(t * 1.7) * 0.05, z);
+  slothMesh.rotation.y = curveYaw(z) + 0.14; // de frente pra câmera/corredor
+  slothMesh.rotation.z = Math.sin(t * 1.7) * 0.035; // balanço preguiçoso
+  if (slothParts.body) slothParts.body.rotation.z = Math.sin(t * 1.7 + 0.6) * 0.04;
+  if (slothParts.head) { // olha pra faixa do jogador, devagarinho
+    slothParts.head.rotation.y = lerp(slothParts.head.rotation.y || 0,
+      state.lane * 0.32 + 0.1, Math.min(1, dt * 2.2));
+    slothParts.head.rotation.z = Math.sin(t * 1.3) * 0.06;
+  }
+  if (slothParts.legs) slothParts.legs.forEach((l) => {
+    l.pivot.rotation.x = Math.sin(t * 1.9 + (l.side > 0 ? Math.PI : 0)) * 0.14;
+  });
+  // arremessa mirando a faixa atual, um por vez, até o fim dos 8s
+  while (at >= slothAnim.nextThrow && at < 7.55) {
+    throwSlothRock();
+    slothAnim.lastThrow = slothAnim.nextThrow;
+    slothAnim.thrown += 1;
+    slothAnim.nextThrow += 0.95;
+  }
+  // braço: segura o galho com a pedra na mão, arma pra trás devagar
+  // (preguiça!) e solta de uma vez no arremesso
+  let armAngle = 0.12, held = true;
+  const sinceThrow = at - slothAnim.lastThrow;
+  const untilThrow = slothAnim.nextThrow - at;
+  if (untilThrow > 0 && untilThrow < 0.5 && at < 7.55) {
+    const k = clamp01(1 - untilThrow / 0.5);
+    armAngle = lerp(0.12, 1.15, k * k); held = true; // armando pra trás, longe da pista
+  } else if (sinceThrow >= 0 && sinceThrow < 0.24) {
+    const k = clamp01(sinceThrow / 0.24);
+    armAngle = lerp(1.15, -1.5, 1 - (1 - k) * (1 - k)); held = false; // soltou pra pista!
+  } else if (sinceThrow >= 0.24 && sinceThrow < 0.75) {
+    const k = clamp01((sinceThrow - 0.24) / 0.51);
+    armAngle = lerp(-1.5, 0.12, k * k * (3 - 2 * k)); held = false; // volta pro galho
+  }
+  if (slothParts.throwArm) slothParts.throwArm.rotation.z = armAngle;
+  if (slothParts.heldRock) slothParts.heldRock.visible = held;
 }
 
 // manga coletável: corpo oval bojudinho de esfera deformada, textura
@@ -2301,6 +2498,7 @@ function startRun() {
   if (shipMesh) shipMesh.visible = false;
   cancelMonkeyThrow();
   cancelDino();
+  cancelSloth(true);
   cancelFireworks();
   state.firstPerson = 0; firstPersonK = 0; // começa sempre atrás dele
   cancelMacawFlight(); // voo anterior não continua; a fila espera a nova corrida
@@ -2326,6 +2524,7 @@ function startRun() {
 function startCorgiReturn() {
   cancelMonkeyThrow();
   cancelDino(); // a nave leva o corredor: o dino fica pra trás
+  cancelSloth(true); // e a preguiça também fica pra trás
   cancelFireworks();
   state.firstPerson = 0; // a nave pega ele: câmera volta pra trás dele
   cancelMacawFlight(); // a nave pega ele: a arara solta e vai embora
@@ -2380,6 +2579,7 @@ function endRun(caughtByJaguar) {
   state.startIntro = 0; state.introSlapped = false;
   cancelMonkeyThrow();
   cancelDino();
+  cancelSloth(true);
   cancelFireworks();
   state.firstPerson = 0; // sai da primeira pessoa com transição suave
   cancelMacawFlight();
@@ -2623,7 +2823,7 @@ function activateGift(item) {
 }
 function applyGiftEffect(key, item) {
   switch (key) {
-    case 'gg': state.seeds += 20; toast('🥭 +20 mangas!'); break;
+    case 'gg': startSloth(item); break; // preguiça jogando pedras na faixa dele
     case 'other': state.seeds += 10; break;
     case 'candy_cane': state.shield = Math.max(state.shield, 7); toast('🍬 Escudo da bengala doce!'); break;
     case 'perfume': state.boost = 6; state.invuln = Math.max(state.invuln, 2); toast('🌸 Fôlego extra!'); break;
@@ -2934,7 +3134,7 @@ function tick(now) {
     }
     // timers de efeito (congelam na janela de resgate)
     if (state.rescue <= 0)
-      ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','bow','invuln','stumble','boost','firstPerson','cheer']
+      ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','sloth','bow','invuln','stumble','boost','firstPerson','cheer']
         .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
     if (state.macaw > 0 && state.rescue <= 0 && !state.caught) {
       state.macaw -= dt;
@@ -2950,6 +3150,7 @@ function tick(now) {
       if (state.corgiReturn <= 0) finishCorgiReturn();
     }
     if (state.dino <= 0 && state.dinoPerson) cancelDino(); // acabou os 10s: ele some
+    if (state.sloth <= 0 && state.slothPerson) cancelSloth(); // acabou os 8s: ela some (pedra pousada fica)
     // animação de largada: tapa na onça deitada, depois perseguição normal
     if (state.startIntro > 0 && !returning && !state.caught && state.rescue <= 0) {
       state.startIntro -= dt;
@@ -3170,6 +3371,7 @@ function tick(now) {
   updateDino(dt, t); // dino comilão correndo na frente, plaquinha de quem mandou
   updateJaguar(dt, t);
   updateMonkey(dt, t); // macaco da rosa jogando as cascas
+  updateSloth(dt, t); // preguiça do GG jogando pedras na faixa dele
   updateMacaw(dt, t); // arara do compartilhar voando com ele
   updateCheerSigns(dt, move, t); // plaquinha da torcida passando na beira da pista
 
@@ -3190,7 +3392,7 @@ function tick(now) {
   }
   for (let i = obstacles.length - 1; i >= 0; i--) {
     const o = obstacles[i];
-    if (o.userData.flying) { // casca da rosa voando da mão do macaco
+    if (o.userData.flying) { // casca/pedra voando da mão do macaco/preguiça
       const f = o.userData.flying;
       f.t += dt; f.toZ += move; // alvo anda com a pista enquanto ela voa
       const k = Math.min(1, f.t / f.dur);
@@ -3203,7 +3405,9 @@ function tick(now) {
         delete o.userData.flying;
         o.userData.baseX = f.toX; o.position.z = f.toZ; o.position.y = 0;
         o.rotation.x = 0; o.rotation.z = 0; o.userData.hit = false;
-        placeOnTrack(o); noise(0.12, 0.05, 700);
+        placeOnTrack(o);
+        if (o.userData.type === 'sloth_rock') sfx.rockLand(); // pedra pousou: baque
+        else noise(0.12, 0.05, 700);
       }
       continue;
     }

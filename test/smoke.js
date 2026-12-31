@@ -223,10 +223,10 @@ assert(html.includes('>MANGAS</span>') && html.includes('🥭 0') &&
   game.includes("els.seeds.textContent = '🥭 ' + state.seeds") &&
   game.includes('<span>MANGAS</span>'),
   'HUD e tela de fim contam mangas');
-assert(game.includes("desc:'+20 mangas'") && game.includes("toast('🥭 +20 mangas!')") &&
+assert(!game.includes("desc:'+20 mangas'") && !game.includes("toast('🥭 +20 mangas!')") &&
   game.includes('Lontra trouxe 30 mangas!') &&
   game.includes('só as mangas brilham'),
-  'presentes e avisos falam mangas');
+  'GG não dá mais manga; outros avisos falam mangas');
 assert(!game.includes('semente vermelha') && !html.includes('SEMENTES') &&
   !game.includes('borda preta') && !game.includes('lojinha'),
   'semente vermelha/borda preta/lojinha fora do jogo');
@@ -241,7 +241,7 @@ assert(game.includes('monkeyParts.throwArm') && game.includes('monkeyParts.heldP
   'braço do macaco prepara com a casca na mão e arremessa');
 assert(game.includes('function throwBananaPeel') &&
   game.includes('o.userData.flying') &&
-  game.includes('casca da rosa voando da mão do macaco') &&
+  game.includes('casca/pedra voando da mão do macaco/preguiça') &&
   game.includes('Math.sin(k * Math.PI) * 2.1'),
   'casca voa em arco da mão do macaco até a pista');
 assert(game.includes('pousou na pista: agora sim derruba') &&
@@ -398,6 +398,46 @@ assert(game.includes("toast('🦖 O dino de ' + person.from + ' tá comendo suas
 assert(game.includes('if (state.dino <= 0 && state.dinoPerson) cancelDino();') &&
   game.includes('function cancelDino()'),
   'acabou os 10s o dino some (e limpa em nova corrida/corgi/fim)');
+
+// GG: preguiça pendurada jogando pedras na faixa do jogador por 8s
+assert(game.includes("gg:           { name:'GG', coins:1, help:false, dur:8") &&
+  game.includes("desc:'preguiça pendurada joga pedras na sua faixa por 8s'"),
+  'GG 1 moeda atrapalha, ocupa o slot por 8s, descrição da preguiça');
+assert(game.includes("case 'gg': startSloth(item);") &&
+  game.includes('function startSloth(person)') &&
+  game.includes('state.sloth = 8; state.slothPerson = person;'),
+  'presente dispara a preguiça com a pessoa que mandou');
+assert(game.includes('function drawSlothTag') &&
+  game.includes("'tá jogando pedras na sua faixa! 🦥'") &&
+  game.includes('Object.assign(slothParts, makeNameTag(4.55))'),
+  'plaquinha com nome e fotinha em círculo junto da preguiça');
+assert(game.includes('preguiça pendurada num galho na beira esquerda da pista') &&
+  game.includes('slothParts.throwArm') && game.includes('slothParts.heldRock'),
+  'preguiça pendurada no galho, braço de arremesso com pedra na mão');
+assert(game.includes('function throwSlothRock()') &&
+  game.includes('const lane = state.lane; // mira a faixa em que ele estiver AGORA') &&
+  game.includes("spawnObstacle('sloth_rock', lane, z)"),
+  'cada pedra mira a faixa atual do jogador');
+assert(game.includes('slothAnim.nextThrow += 0.95') &&
+  game.includes('at < 7.55'),
+  'pedras uma por vez durante os 8s (combo conta um por um na fila)');
+assert(game.includes("type === 'sloth_rock'") &&
+  game.includes('o.userData.flying') &&
+  game.includes('sfx.rockLand()'),
+  'pedra voa em arco, pousa virando obstáculo com baque');
+assert(game.includes('function updateSloth(dt, t)') &&
+  game.includes('updateSloth(dt, t);') &&
+  game.includes("'sloth','bow'"),
+  'preguiça anima no loop e o relógio dela anda com os timers');
+assert(game.includes('if (state.sloth <= 0 && state.slothPerson) cancelSloth();') &&
+  game.includes('function cancelSloth(removeRocks)') &&
+  game.includes('cancelSloth(true)'),
+  'acabou os 8s ela some; limpa em nova corrida/corgi/fim');
+assert(game.includes("toast('🦥 A preguiça de ' + person.from + ' tá jogando pedras na sua faixa!'"),
+  'aviso no quadradinho fosco com o nome de quem mandou');
+assert(game.includes('sloth:() =>') && game.includes('throwRock:() =>'),
+  'sons da preguiça e da pedra cortando o ar');
+
 assert(!game.includes('dino persegue e faz tropeçar') &&
   !game.includes('dino morde de vez em quando') &&
   !game.includes("toast('🦖 O dino tá atrás de você!')"),
