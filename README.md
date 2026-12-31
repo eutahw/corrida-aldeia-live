@@ -101,13 +101,17 @@ mesmo quadradinho fosco na borda direita, também um de cada vez em
 fila, e descem pra baixo do banner de presente quando os dois
 aparecem juntos.
 
-**Ajudam:** GG (+20 mangas) · Bengala Doce (escudo 7s) · Perfume
+**Ajudam:** Bengala Doce (escudo 7s) · Perfume
 (fôlego/velocidade) · Capivara (**ele monta na capivara por 10s**:
 galopando com ele em cima, ela derruba tudo na faixa e protege do
 tropeço) · Heart Me (lontra traz vida extra + ímã de mangas por 5s;
 na janela de resgate de 10s, salva a corrida).
 
-**Atrapalham:** Rosa (o macaco aparece pendurado no cipó do lado esquerdo da pista — a notificação do presente fica à direita — e joga cascas de banana na pista, uma por uma) · Amo você (pista
+**Atrapalham:** GG (1 moeda: **uma preguiça aparece pendurada num galho
+na beira da pista, com plaquinha do nome e fotinha de quem mandou, e
+por 8s joga pedras mirando a faixa em que o jogador estiver** — a
+pedra voa em arco e vira obstáculo ao pousar: encostar tropeça, então
+tem que trocar de faixa ou pular) · Rosa (o macaco aparece pendurado no cipó do lado esquerdo da pista — a notificação do presente fica à direita — e joga cascas de banana na pista, uma por uma) · Amo você (pista
 escorregadia por 5s) · Mãos fazendo coração (**câmera em primeira pessoa por 11s**: visão pelos olhos do corredor, braços balançando e pontas do cocar azul nas bordas da tela, transição suave entrando e saindo; troca de faixa, pulo e deslize continuam funcionando) · Fogos de Artifício (5 moedas: **explosão de fogos
 coloridos na frente do corredor empurra ele 500 metros pra trás** — a
 distância diminui animado, sem passar da largada; combo conta um por
