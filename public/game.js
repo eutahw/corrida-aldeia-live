@@ -682,12 +682,15 @@ function placeOnTrack(obj) { // posição lógica -> posição visual na curva
   obj.rotation.y = (obj.userData.baseRotY || 0) + curveYaw(obj.position.z);
 }
 function bendGround(mesh) { // dobra os vértices do chão/estrada
+  // a curva muda devagar: sem mudança visível, não reescreve os vértices
+  // nem reenvia o buffer pra GPU (menos trabalho por quadro na live)
+  if (mesh.userData.bentCurve !== undefined &&
+      Math.abs(mesh.userData.bentCurve - state.curve) < 0.0004) return;
+  mesh.userData.bentCurve = state.curve;
   const pos = mesh.geometry.attributes.position;
-  const base = mesh.userData.basePos;
-  for (let i = 0; i < pos.count; i++) {
-    const bx = base[i * 3], bz = base[i * 3 + 2];
-    pos.setX(i, bx + curveOffset(bz + mesh.position.z));
-  }
+  const arr = pos.array, base = mesh.userData.basePos, mz = mesh.position.z;
+  for (let i = 0; i < pos.count; i++)
+    arr[i * 3] = base[i * 3] + curveOffset(base[i * 3 + 2] + mz);
   pos.needsUpdate = true;
 }
 function updateCurve(dt) {
@@ -845,32 +848,62 @@ function updateHorizon(move) {
     m.position.x = u.side * u.absX + curveOffset(m.position.z) * 0.82;
   }
 }
-const clock = { last: performance.now() };
+const clock = { last: 0 };
+const arrowGoal = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+const arrowDir = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+// Teto de 30 FPS: quadro constante pro encoder da live (a tela pode ser
+// 60/90/120Hz, mas o jogo atualiza e desenha a 30 — metade do trabalho
+// de GPU/CPU e ritmo estável pra transmissão, sem travadinha pro público)
+const TARGET_FPS = 30;
+const FRAME_MS = 1000 / TARGET_FPS;
 let spawnTimer = 0, seedTimer = 0, sceneryTimer = 0;
 
-function mat(color, map) { return new THREE.MeshLambertMaterial(map ? { color, map } : { color }); }
+// materiais e geometrias das primitivas são COMPARTILHADOS (cache):
+// nascer obstáculo/cenário/bicho não aloca material nem geometria nova
+// a cada spawn — menos lixo pro coletor e menos engasgo durante a live
+const matCache = new Map(), geoCache = new Map();
+function mat(color, map) {
+  if (map) return new THREE.MeshLambertMaterial({ color, map });
+  let m = matCache.get(color);
+  if (!m) { m = new THREE.MeshLambertMaterial({ color }); matCache.set(color, m); }
+  return m;
+}
+function sharedGeo(key, make) {
+  let g = geoCache.get(key);
+  if (!g) { g = make(); geoCache.set(key, g); }
+  return g;
+}
 function box(w, h, d, color, x, y, z) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  const m = new THREE.Mesh(sharedGeo('b' + w + ',' + h + ',' + d,
+    () => new THREE.BoxGeometry(w, h, d)), mat(color));
   m.position.set(x || 0, y || 0, z || 0); return m;
 }
 function cyl(rt, rb, h, color, x, y, z, seg) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 8), mat(color));
+  const sg = seg || 8;
+  const m = new THREE.Mesh(sharedGeo('c' + rt + ',' + rb + ',' + h + ',' + sg,
+    () => new THREE.CylinderGeometry(rt, rb, h, sg)), mat(color));
   m.position.set(x || 0, y || 0, z || 0); return m;
 }
 function cone(r, h, color, x, y, z) {
-  const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), mat(color));
+  const m = new THREE.Mesh(sharedGeo('k' + r + ',' + h,
+    () => new THREE.ConeGeometry(r, h, 8)), mat(color));
   m.position.set(x || 0, y || 0, z || 0); return m;
 }
 function ball(r, color, x, y, z) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat(color));
+  const m = new THREE.Mesh(sharedGeo('s' + r,
+    () => new THREE.SphereGeometry(r, 10, 8)), mat(color));
   m.position.set(x || 0, y || 0, z || 0); return m;
 }
 
 function initThree() {
-  renderer = new THREE.WebGLRenderer({ canvas: els.game, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  renderer = new THREE.WebGLRenderer({ canvas: els.game, antialias: true,
+    stencil: false, powerPreference: 'high-performance' });
+  // teto de 1.5 no pixel ratio: tela retina não desenha pixel demais
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // PCF comum (o "soft" custa bem mais por pixel e a diferença some na
+  // transmissão; as sombrinhas redondas dos personagens continuam)
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
   buildTextures();
   scene = new THREE.Scene();
@@ -2462,16 +2495,23 @@ function cancelCheerSigns() {
 // ------------------------------------------------------------- corrida
 function fmtDist(m) { return m >= 1000 ? (m / 1000).toFixed(2).replace('.', ',') + ' km' : Math.floor(m) + ' m'; }
 function fmtTime(s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
+const hudCache = {}; // último valor escrito em cada cantinho do HUD
+function hudSet(key, el, value, isWidth) {
+  if (hudCache[key] === value) return; // igual ao quadro passado: não toca no DOM
+  hudCache[key] = value;
+  if (isWidth) el.style.width = value; else el.textContent = value;
+}
 function updateHUD() {
-  els.distance.textContent = fmtDist(state.distance);
-  els.timer.textContent = fmtTime(state.time);
-  els.seeds.textContent = '🥭 ' + state.seeds;
-  els.lives.textContent = '❤️'.repeat(Math.max(0, state.lives)) + '🖤'.repeat(Math.max(0, 3 - state.lives));
-  els.record.textContent = fmtDist(Math.max(state.record, state.distance));
-  els['chaos-fill'].style.width = state.chaos + '%';
-  els['chaos-pct'].textContent = state.chaos + '%';
-  els['likes-fill'].style.width = Math.min(100, state.likes) + '%';
-  els['likes-count'].textContent = state.likes + '/' + LIKE_GOAL;
+  hudSet('dist', els.distance, fmtDist(state.distance));
+  hudSet('time', els.timer, fmtTime(state.time));
+  hudSet('seeds', els.seeds, '🥭 ' + state.seeds);
+  hudSet('lives', els.lives,
+    '❤️'.repeat(Math.max(0, state.lives)) + '🖤'.repeat(Math.max(0, 3 - state.lives)));
+  hudSet('record', els.record, fmtDist(Math.max(state.record, state.distance)));
+  hudSet('chaosW', els['chaos-fill'], state.chaos + '%', true);
+  hudSet('chaosP', els['chaos-pct'], state.chaos + '%');
+  hudSet('likesW', els['likes-fill'], Math.min(100, state.likes) + '%', true);
+  hudSet('likesC', els['likes-count'], state.likes + '/' + LIKE_GOAL);
 }
 // Filas de exibição dos quadradinhos foscos do ladinho da pista:
 // presente fica 5s; aviso do jogo fica o tempo dele. Um de cada vez em
@@ -2980,32 +3020,34 @@ function startFireworks(item) {
     : '🎆 Fogos de ' + item.from + '! Voltou até a largada!', 2800);
 }
 function spawnFireworkBurst(x, y, z, color) {
-  const n = 90;
-  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), vel = [];
-  const base = new THREE.Color(color), white = new THREE.Color(0xffffff);
+  const n = 60; // faísca um pouquinho maior compensa: mesmo brilho, menos partícula
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const vel = new Float32Array(n * 3); // velocidade em array, sem objeto por faísca
+  const br = ((color >> 16) & 255) / 255, bg = ((color >> 8) & 255) / 255,
+    bb = (color & 255) / 255, ox = x + curveOffset(z);
   for (let i = 0; i < n; i++) {
     // faíscas saindo em esfera, umas mais rápidas que outras
     const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-    const sp = 2.6 + Math.random() * 3.4;
-    vel.push(new THREE.Vector3(
-      Math.sin(ph) * Math.cos(th) * sp,
-      Math.cos(ph) * sp * 0.82,
-      Math.sin(ph) * Math.sin(th) * sp * 0.55));
-    pos.set([x + curveOffset(z), y, z], i * 3);
-    const c = base.clone().lerp(white, Math.random() * 0.45);
-    col.set([c.r, c.g, c.b], i * 3);
+    const sp = 2.6 + Math.random() * 3.4, j = i * 3;
+    vel[j] = Math.sin(ph) * Math.cos(th) * sp;
+    vel[j + 1] = Math.cos(ph) * sp * 0.82;
+    vel[j + 2] = Math.sin(ph) * Math.sin(th) * sp * 0.55;
+    pos[j] = ox; pos[j + 1] = y; pos[j + 2] = z;
+    const w = Math.random() * 0.45; // mistura com branco, sem alocar Color
+    col[j] = br + (1 - br) * w; col[j + 1] = bg + (1 - bg) * w;
+    col[j + 2] = bb + (1 - bb) * w;
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const mat = new THREE.PointsMaterial({
-    size: 0.17, vertexColors: true, transparent: true, opacity: 1,
+    size: 0.2, vertexColors: true, transparent: true, opacity: 1,
     depthWrite: false, blending: THREE.AdditiveBlending
   });
   const points = new THREE.Points(geo, mat);
   // clarão no centro da explosão, some rapidinho
   const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.55, 12, 10),
+    new THREE.SphereGeometry(0.55, 8, 6),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75,
       depthWrite: false, blending: THREE.AdditiveBlending }));
   flash.position.set(x + curveOffset(z), y, z);
@@ -3023,12 +3065,12 @@ function updateFireworks(dt) {
   for (let i = fireworkBursts.length - 1; i >= 0; i--) {
     const b = fireworkBursts[i];
     b.age += dt;
-    const p = b.points.geometry.attributes.position;
-    for (let j = 0; j < b.vel.length; j++) {
-      const v = b.vel[j];
-      v.y -= 3.4 * dt; // faísca cai devagar, igual fogo de verdade
-      v.multiplyScalar(1 - dt * 0.9); // perde força no ar
-      p.setXYZ(j, p.getX(j) + v.x * dt, p.getY(j) + v.y * dt, p.getZ(j) + v.z * dt);
+    const p = b.points.geometry.attributes.position, pa = p.array, vel = b.vel;
+    const drag = 1 - dt * 0.9; // perde força no ar
+    for (let j = 0; j < vel.length; j += 3) {
+      vel[j + 1] -= 3.4 * dt; // faísca cai devagar, igual fogo de verdade
+      vel[j] *= drag; vel[j + 1] *= drag; vel[j + 2] *= drag;
+      pa[j] += vel[j] * dt; pa[j + 1] += vel[j + 1] * dt; pa[j + 2] += vel[j + 2] * dt;
     }
     p.needsUpdate = true;
     const k = Math.max(0, 1 - b.age / b.life);
@@ -3139,6 +3181,7 @@ function setZone(zone) {
   state.zone = zone; state.zoneDist = 0;
   toast(ZONES[zone].label);
 }
+const ROAD_TINT = { estrada: new THREE.Color(0xffffff), mata: new THREE.Color(0x9a7a55) };
 function blendZone(dt) {
   const z = ZONES[state.zone], k = Math.min(1, dt * 0.9);
   scene.background.lerp(z.sky, k);
@@ -3151,7 +3194,7 @@ function blendZone(dt) {
     hm.mat.color.lerp(hm.tmp.copy(hm.base).multiply(z[hm.kind]), k);
   sun.intensity += (z.sun - sun.intensity) * k;
   hemi.intensity += (z.hemi - hemi.intensity) * k;
-  roadMat.color.lerp(new THREE.Color(state.zone === 'mata' ? 0x9a7a55 : 0xffffff), k);
+  roadMat.color.lerp(ROAD_TINT[state.zone], k); // cor pronta, sem alocar por quadro
 }
 
 // ------------------------------------------------------------- loop
@@ -3167,10 +3210,13 @@ window.addEventListener('resize', resize);
 
 function tick(now) {
   requestAnimationFrame(tick);
-  const dt = Math.min(0.05, (now - clock.last) / 1000);
+  pollGamepad(); // Start do controle despausa mesmo com o jogo congelado
+  // teto de 30 FPS: quadro que chegou cedo demais espera o próximo —
+  // ritmo constante pro encoder da live e metade do trabalho por segundo
+  if (clock.last && now - clock.last < FRAME_MS - 1) return;
+  const dt = clock.last ? Math.min(0.05, (now - clock.last) / 1000) : 1 / TARGET_FPS;
   clock.last = now;
   const t = now / 1000;
-  pollGamepad(); // Start do controle despausa mesmo com o jogo congelado
   if (state.paused) {
     // tudo congelado: só redesenha o mesmo quadro (resize não quebra)
     if (renderer && scene && camera) renderer.render(scene, camera);
@@ -3272,9 +3318,10 @@ function tick(now) {
       if (state.jaguar <= 0) { state.jaguar = 0; state.jaguarThreat = false; }
     }
     // efeitos ativos expiram -> abre vaga da fila
-    const before = state.active.length;
-    state.active = state.active.filter((a) => a.endsAt > state.time);
-    if (state.active.length !== before) processQueue(); else if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) renderEffects();
+    let expired = false; // compacta no lugar, sem array novo por quadro
+    for (let i = state.active.length - 1; i >= 0; i--)
+      if (state.active[i].endsAt <= state.time) { state.active.splice(i, 1); expired = true; }
+    if (expired) processQueue(); else if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) renderEffects();
     if (state.invasion > 0 && state.rescue <= 0 && !returning) {
       state.invasion -= dt;
       if (state.invasionLeft > 0 && !state.caught) {
@@ -3581,12 +3628,12 @@ function tick(now) {
     const a = arrows[i], target = a.userData.target;
     const logical = a.userData.pos || a.position;
     if (target && obstacles.includes(target)) {
-      const goal = new THREE.Vector3(target.userData.baseX, 0.8, target.position.z);
-      const dir = new THREE.Vector3().subVectors(goal, logical);
-      if (dir.length() < 1) { breakObstacle(target); scene.remove(a); arrows.splice(i, 1); toast('🏹 Acertou!', 1100); continue; }
-      logical.add(dir.normalize().multiplyScalar(dt * 42));
+      arrowGoal.set(target.userData.baseX, 0.8, target.position.z);
+      arrowDir.subVectors(arrowGoal, logical); // vetores reaproveitados, sem alocar
+      if (arrowDir.length() < 1) { breakObstacle(target); scene.remove(a); arrows.splice(i, 1); toast('🏹 Acertou!', 1100); continue; }
+      logical.add(arrowDir.normalize().multiplyScalar(dt * 42));
       a.position.set(logical.x + curveOffset(logical.z), logical.y, logical.z);
-      a.lookAt(goal.x + curveOffset(goal.z), 0.8, goal.z);
+      a.lookAt(arrowGoal.x + curveOffset(arrowGoal.z), 0.8, arrowGoal.z);
     } else {
       logical.z -= dt * 42;
       a.position.set(logical.x + curveOffset(logical.z), logical.y, logical.z);
@@ -3594,12 +3641,21 @@ function tick(now) {
     }
   }
 
-  // clima / overlays
-  els.dark.style.opacity = state.dark > 0 ? '0.82' : '0';
-  els['shield-badge'].classList.toggle('hidden', state.shield <= 0);
-  if (state.shield > 0) els['shield-time'].textContent = Math.ceil(state.shield) + 's';
-  els['bow-badge'].classList.toggle('hidden', state.bow <= 0);
-  if (state.bow > 0) els['bow-time'].textContent = Math.ceil(state.bow) + 's';
+  // clima / overlays (DOM só quando o valor muda)
+  const darkOp = state.dark > 0 ? '0.82' : '0';
+  if (hudCache.dark !== darkOp) { hudCache.dark = darkOp; els.dark.style.opacity = darkOp; }
+  const shieldOn = state.shield > 0;
+  if (hudCache.shieldOn !== shieldOn) {
+    hudCache.shieldOn = shieldOn;
+    els['shield-badge'].classList.toggle('hidden', !shieldOn);
+  }
+  if (shieldOn) hudSet('shieldT', els['shield-time'], Math.ceil(state.shield) + 's');
+  const bowOn = state.bow > 0;
+  if (hudCache.bowOn !== bowOn) {
+    hudCache.bowOn = bowOn;
+    els['bow-badge'].classList.toggle('hidden', !bowOn);
+  }
+  if (bowOn) hudSet('bowT', els['bow-time'], Math.ceil(state.bow) + 's');
   blendZone(dt);
   // câmera segue de leve + tremida no furacão/tropeço; no terremoto do
   // coqueiro a tela toda treme forte por 15s (suaviza só no finalzinho),
@@ -3612,36 +3668,31 @@ function tick(now) {
   // Troca de faixa, pulo e deslize continuam iguais — só muda o olho:
   // a pista vem de frente e o obstáculo chega bem mais emocionante.
   const portrait = window.innerWidth < window.innerHeight;
-  camY += (((portrait ? 6.1 : 5.2) + flyK * 1.15) - camY) * 0.2;
+  // suavização por tempo (igual a 0.2/quadro a 60 FPS, certa a 30 FPS)
+  camY += (((portrait ? 6.1 : 5.2) + flyK * 1.15) - camY) *
+    (1 - Math.pow(0.8, dt * 60));
   const fpBlend = firstPersonK * firstPersonK * (3 - 2 * firstPersonK);
   const headY = 2.02 + state.y + liftY + mountK * 0.68 - slideK * 0.72 +
     Math.abs(Math.sin(runPhase)) * 0.07 * runAmp; // cabeça quicando na passada
-  const camPos = {
-    x: state.laneX * 0.42 + (Math.random() - 0.5) * shake + quakeX,
-    y: camY + (Math.random() - 0.5) * shake + quakeY,
-    z: portrait ? 9.6 : 8.4
-  };
-  const eyePos = {
-    x: returnX + (Math.random() - 0.5) * shake * 0.6 + quakeX * 0.8,
-    y: headY + (Math.random() - 0.5) * shake * 0.6 + quakeY * 0.8,
-    z: returnZ + 0.18
-  };
+  // câmera normal x olhos dele, só com números (sem objeto novo por quadro)
+  const camX = state.laneX * 0.42 + (Math.random() - 0.5) * shake + quakeX;
+  const camPosY = camY + (Math.random() - 0.5) * shake + quakeY;
+  const camZ = portrait ? 9.6 : 8.4;
+  const eyeX = returnX + (Math.random() - 0.5) * shake * 0.6 + quakeX * 0.8;
+  const eyeY = headY + (Math.random() - 0.5) * shake * 0.6 + quakeY * 0.8;
+  const eyeZ = returnZ + 0.18;
   camera.position.set(
-    camPos.x + (eyePos.x - camPos.x) * fpBlend,
-    camPos.y + (eyePos.y - camPos.y) * fpBlend,
-    camPos.z + (eyePos.z - camPos.z) * fpBlend);
-  const camLook = {
-    x: state.laneX * 0.55 + curveOffset(-26) * 0.35 + quakeX * 0.6,
-    y: 1.35 + flyK * 1.5 + quakeY * 0.5, z: -8 // olhar sobe junto no voo da arara
-  };
-  const eyeLook = {
-    x: state.laneX + curveOffset(-20) * 0.85 + quakeX * 0.6,
-    y: headY - 0.34 - slideK * 0.08 + quakeY * 0.5, z: -20
-  };
+    camX + (eyeX - camX) * fpBlend,
+    camPosY + (eyeY - camPosY) * fpBlend,
+    camZ + (eyeZ - camZ) * fpBlend);
+  const lookX = state.laneX * 0.55 + curveOffset(-26) * 0.35 + quakeX * 0.6;
+  const lookY = 1.35 + flyK * 1.5 + quakeY * 0.5; // olhar sobe junto no voo da arara
+  const eyeLookX = state.laneX + curveOffset(-20) * 0.85 + quakeX * 0.6;
+  const eyeLookY = headY - 0.34 - slideK * 0.08 + quakeY * 0.5;
   camera.lookAt(
-    camLook.x + (eyeLook.x - camLook.x) * fpBlend,
-    camLook.y + (eyeLook.y - camLook.y) * fpBlend,
-    camLook.z + (eyeLook.z - camLook.z) * fpBlend);
+    lookX + (eyeLookX - lookX) * fpBlend,
+    lookY + (eyeLookY - lookY) * fpBlend,
+    -8 + (-20 + 8) * fpBlend);
   camera.rotation.z += state.curve * 0.045 + Math.sin(t * 47) * 0.028 * quakeK + // inclina na curva + balança no terremoto
     fpBlend * (-(LANES[state.lane + 1] - state.laneX) * 0.045 +
       Math.sin(runPhase) * 0.016 * runAmp); // cabeça inclinando na troca de faixa
