@@ -24,15 +24,17 @@ html,body{margin:0;height:100%;overflow:hidden;background:#79c7e3;font-family:sy
 .queue-row{opacity:.75;font-style:italic}
 .avatar{width:20px;height:20px;border-radius:50%;object-fit:cover;border:2px solid #ffd166;flex:none}
 .avatar-fallback{display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:11px}
-/* listinha de presentes no canto: maior pra quem assiste à live ler,
-   subindo em velocidade normal/confortável (30s compensa os itens maiores) */
-#gift-ticker{position:absolute;right:8px;top:23%;height:242px;width:150px;overflow:hidden;z-index:9;pointer-events:none;opacity:.96;mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
-#gift-ticker-track{animation:ticker 30s linear infinite}
+/* listinha de presentes no canto: bem maior pra quem assiste à live ler
+   nome, preço e efeito sem apertar os olhos. Fica encostada na direita,
+   fora do centro da pista; a volta de 42s compensa os itens maiores e
+   mantém a subida em velocidade normal/confortável */
+#gift-ticker{position:absolute;right:10px;top:19%;height:clamp(300px,54vh,368px);width:clamp(184px,26vw,220px);overflow:hidden;z-index:9;pointer-events:none;opacity:.97;mask-image:linear-gradient(transparent,#000 10%,#000 90%,transparent)}
+#gift-ticker-track{animation:ticker 42s linear infinite}
 @keyframes ticker{to{transform:translateY(-50%)}}
-.ticker-item{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.56);border-radius:14px;padding:7px 9px;margin-bottom:8px;font-size:14px;line-height:1.15;font-weight:800;text-shadow:0 1px 4px rgba(0,0,0,.8)}
-.ticker-item img{width:36px;height:36px;object-fit:contain;flex:none}
-.ticker-item>span:first-child{font-size:36px;line-height:1;flex:none}
-.ticker-item small{display:block;margin-top:2px;font-weight:600;opacity:.94;font-size:12px;line-height:1.25}
+.ticker-item{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.62);border:1px solid rgba(255,209,102,.35);border-radius:16px;padding:9px 11px;margin-bottom:9px;font-size:17px;line-height:1.15;font-weight:800;text-shadow:0 1px 4px rgba(0,0,0,.85)}
+.ticker-item img{width:50px;height:50px;object-fit:contain;flex:none}
+.ticker-item>span:first-child{font-size:50px;line-height:1;flex:none}
+.ticker-item small{display:block;margin-top:3px;font-weight:650;opacity:.96;font-size:14.5px;line-height:1.28}
 /* banner presente: quadradinho de vidro fosco ao lado da pista,
    fora do centro pra não atrapalhar a jogabilidade */
 #banner{position:absolute;left:calc(50% + 18px);top:18%;z-index:20;display:flex;align-items:center;gap:11px;width:min(244px,43vw);text-align:left;background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(43,26,12,.46));border:1px solid rgba(255,255,255,.48);border-radius:20px;padding:11px 13px;box-shadow:0 12px 34px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.38);backdrop-filter:blur(16px) saturate(1.35);-webkit-backdrop-filter:blur(16px) saturate(1.35);animation:giftpop .35s cubic-bezier(.2,1.6,.4,1);pointer-events:none}
@@ -104,7 +106,13 @@ button:active{transform:translateY(2px);box-shadow:none}
 }
 @media (max-width:640px){
   .hud-box{min-width:62px;padding:3px 8px}.hud-box strong{font-size:15px}
-  #gift-ticker{display:none}
+  /* retrato/estreita: a listinha continua visível no canto direito,
+     menor que no tablet mas ainda legível, sem invadir o centro */
+  #gift-ticker{right:6px;top:22%;height:min(320px,44vh);width:min(156px,39vw)}
+  .ticker-item{gap:7px;padding:7px 8px;margin-bottom:7px;font-size:14.5px;border-radius:14px}
+  .ticker-item img{width:40px!important;height:40px!important}
+  .ticker-item>span:first-child{font-size:40px!important}
+  .ticker-item small{font-size:12.5px}
   #banner{left:calc(50% + 14px);top:18.5%;gap:8px;width:44vw;padding:9px 10px;border-radius:17px}
   #toast{left:calc(50% + 14px);top:18.5%;width:44vw;padding:9px 10px;border-radius:17px;font-size:14px}
   #banner .banner-avatar{width:50px;height:50px}
@@ -120,6 +128,11 @@ button:active{transform:translateY(2px);box-shadow:none}
   #hero-villain .divider{display:none}
 }
 @media (max-width:380px){
+  #gift-ticker{width:min(140px,38vw);height:min(290px,42vh)}
+  .ticker-item{font-size:13.5px;padding:6px 7px}
+  .ticker-item img{width:36px!important;height:36px!important}
+  .ticker-item>span:first-child{font-size:36px!important}
+  .ticker-item small{font-size:11.5px}
   #banner{left:calc(50% + 10px);gap:7px;width:45vw;padding:8px}
   #toast{left:calc(50% + 10px);width:45vw;padding:8px;font-size:13px}
   #banner .banner-avatar{width:44px;height:44px}
@@ -134,7 +147,11 @@ button:active{transform:translateY(2px);box-shadow:none}
   #banner .banner-avatar{width:52px;height:52px}
   #banner .banner-avatar .avatar{width:52px!important;height:52px!important;font-size:24px!important}
   #banner h2{font-size:16px}
-  #gift-ticker{top:42%;height:172px;width:142px}
-  .ticker-item{font-size:13px;padding:6px 8px}
-  .ticker-item small{font-size:11.5px}
+  /* paisagem baixa (celular deitado): caixa larga e alta, mas sem
+     passar da metade da tela nem cobrir o centro da pista */
+  #gift-ticker{right:8px;top:30%;height:min(258px,56vh);width:clamp(176px,25vw,212px)}
+  .ticker-item{gap:9px;padding:8px 10px;margin-bottom:8px;font-size:16px}
+  .ticker-item img{width:46px!important;height:46px!important}
+  .ticker-item>span:first-child{font-size:46px!important}
+  .ticker-item small{font-size:13.5px}
 }
