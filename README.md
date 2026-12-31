@@ -11,6 +11,15 @@ ajudam ou atrapalham.
   baixo abaixa. Teclado (setas/WASD) e controle Bluetooth estilo
   PlayStation também funcionam (analógico/D-pad, X azul pula, quadrado
   rosa abre o painel de teste — sem guia de controles na tela).
+- **Pause**: botão **⏸ discreto no canto inferior direito**, tecla
+  **P/Esc** ou botão **Start do controle** pausam e continuam (X azul
+  e Espaço/Enter também continuam). Pausado, a tela mostra **PAUSADO**
+  com botão **▶ CONTINUAR** e **tudo congela**: corrida, efeitos,
+  relógios (inclusive resgate e mensagens) e a música/ambiente.
+  Presente, compartilhar e curtidas que chegarem no pause **entram na
+  fila e só disparam depois de despausar** (Heart Me guardado salva ao
+  despausar se a janela de resgate estiver aberta). Trocou de app/aba,
+  o jogo pausa sozinho.
 - **Cenário alterna**: trechos de **estrada de terra da aldeia** (ocas,
   céu aberto) e trechos de **mata fechada** (trilha entre árvores,
   neblina e luz mais escura), trocando a cada ~260 m.
