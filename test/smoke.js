@@ -92,7 +92,7 @@ assert(game.includes("state.capy > 0 && state.macaw <= 0 && o.position.z > -8"),
 assert(game.includes('montado na capivara: ela derruba e protege'), 'montado não tropeça');
 // janela de resgate com Heart Me
 assert(game.includes('function startRescue') && game.includes('state.rescue = 10'), 'janela de resgate de 10s');
-assert(game.includes("state.rescue > 0 && key === 'heart_me'"), 'Heart Me salva na janela');
+assert(game.includes("state.rescue > 0 && !state.paused && key === 'heart_me'"), 'Heart Me salva na janela (no pause espera na fila)');
 assert(game.includes('function rescueWithHeartMe') && game.includes('state.lives = 1'), 'resgate dá vida extra');
 assert(game.includes('function rescueExpired') && game.includes('catchByJaguar(); // bote final'), 'sem Heart Me, onça pega');
 assert(html.includes('Manda um Heart Me pra salvar!') && html.includes('rescue-count'), 'contagem do resgate na tela');
@@ -554,6 +554,52 @@ assert(game.includes('function stopAmbient()') &&
   'ambiente para na tela de fim e respeita o botão Som: sim/não');
 assert(game.includes('ducked ? 0.1 : 0.32'),
   'mata bem baixinha por baixo da música e abaixa no resgate/bote/nave');
+
+// pause: botão no canto, P/Esc, Start do controle; tudo congela e
+// presente que chega no pause entra na fila, só dispara ao despausar
+assert(html.includes('id="pause-btn"') && html.includes('id="pause-screen"') &&
+  html.includes('PAUSADO') && html.includes('id="resume-btn"') &&
+  html.includes('CONTINUAR'), 'botão de pause + tela PAUSADO com continuar');
+assert(css.includes('#pause-btn{') && css.includes('bottom:') &&
+  css.includes('body.paused #gift-ticker-track{animation-play-state:paused}'),
+  'botão de pause discreto no canto; listinha congela no pause');
+assert(game.includes('paused:false') && game.includes('function setPaused(on)') &&
+  game.includes('function togglePause()') && game.includes('function syncPauseUI()'),
+  'estado e funções do pause');
+assert(game.includes("e.key === 'p'") && game.includes("e.key === 'Escape'"),
+  'tecla P/Esc pausa e continua');
+assert(game.includes("edge('start', pressed(9)") &&
+  game.includes('if (state.running) togglePause(); else startRun();'),
+  'botão Start do controle pausa/continuam (e começa fora da corrida)');
+assert(game.includes("els['pause-btn'].addEventListener('click', () => setPaused(true))") &&
+  game.includes("els['resume-btn'].addEventListener('click', () => setPaused(false))"),
+  'botão ⏸ pausa e CONTINUAR despausa');
+assert(game.includes('if (state.paused) {') &&
+  game.includes('tudo congelado: só redesenha o mesmo quadro'),
+  'tick congela corrida/efeitos/relógios no pause');
+assert(game.includes('!state.paused && state.sound && AC') &&
+  game.includes('musicEl.pause(); // música congela onde tá'),
+  'música e ambiente congelam no pause');
+assert(game.includes('function freezeMessageTimers()') &&
+  game.includes('function resumeMessageTimers()') &&
+  game.includes('scheduleBannerHide(BANNER_MS)') &&
+  game.includes('scheduleToastHide(next.ms)'),
+  'relógios das mensagens (banner/aviso) congelam no pause');
+assert(game.includes('!state.running || state.paused || state.rescue > 0') &&
+  game.includes('const willWait = !state.running || state.paused ||'),
+  'presente no pause entra na fila e só dispara ao despausar');
+assert(game.includes('!state.paused && state.macaw <= 0') &&
+  game.includes('!state.paused && state.rescue <= 0'),
+  'compartilhar/curtidas no pause esperam na fila');
+assert(game.includes("state.queue.findIndex((q) => q.key === 'heart_me')") &&
+  game.includes('Heart Me que chegou no pause salva na hora ao despausar'),
+  'Heart Me guardado no pause salva ao despausar no resgate');
+assert(game.includes('processQueue(); processMacawQueue(); processCheerQueue();'),
+  'despausar dispara as filas guardadas');
+assert(game.includes('visibilitychange') && game.includes('trocou de app: pausa sozinho'),
+  'trocou de app/aba: pausa sozinho');
+assert(game.includes('state.paused = false; syncPauseUI();'),
+  'começar/terminar corrida limpa o pause e o botão');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
