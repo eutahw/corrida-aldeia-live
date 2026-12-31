@@ -50,18 +50,15 @@ ajudam ou atrapalham.
   teto de 42 bem longe — rápido e tenso, mas ainda dá pra desviar
   (espaçamento dos obstáculos é em metros e a troca de faixa acelera
   junto). O campo de visão abre com a velocidade pra dar a sensação.
-- **Visual mais bonito e vivo**: personagem maior e encorpado,
-  braços mexendo na frequência da passada, **céu em degradê azul
-  vivo com sol** e clarão quente no horizonte, cores saturadas em
-  grama/estrada/folhas, sol quente, exposição ACES sem estourar,
-  **copas balançando com o vento**, frutinhas/flores nas copas,
-  **poeira e folhinhas** no ar (um `Points` só) e **passarinhos**
-  ao longe. **Desfoque leve de fundo**: névoa na cor do céu desfaz
-  o longe, com pista e personagem nítidos. Tudo leve, mantendo o
-  **teto de 30 FPS** da transmissão. Na mata fechada o céu e a luz
-  escurecem junto, como antes. (O pacote "diorama fofo" de
-  canteiros/tufos/bambu/placa e flores desfocadas nos cantos foi
-  revertido a pedido do Tahw, que achou a textura feia.)
+- **Visual anterior restaurado**: a pedido do Tahw, voltaram o
+  personagem no tamanho original, o céu simples (sem degradê/sol
+  desenhado), as cores e a luz de antes (sem exposição ACES), as
+  árvores paradas (sem copa balançando nem frutinhas 3D) e saiu a
+  poeira/folhinhas/passarinhos no ar. O pacote "diorama fofo" já
+  tinha sido revertido antes. **Desfoque leve de fundo** continua:
+  névoa na cor do céu desfaz o longe, com pista e personagem
+  nítidos, mantendo o **teto de 30 FPS** da transmissão. Na mata
+  fechada o céu e a luz escurecem junto, como antes.
 - **Texturas desenhadas por código** (canvas, sem arquivo pesado):
   estrada de terra com trilhas, pedrinhas e rachaduras; grama com
   fiozinhos e florzinhas; casca e anéis nos troncos; pedra com musgo;
@@ -106,17 +103,16 @@ ajudam ou atrapalham.
 ## Personagem (imagem substituível)
 
 O personagem é a imagem **`public/img/personagem.png`** (a arte de
-costas que o Tahw mandou), exibida **maior e mais encorpada** (mais
-presença na tela, sem tampar a pista — as faixas ficam a 2,2 de
-distância). O jogo recorta a arte em partes por máscara
-(corpo, braços e pernas) e anima a corrida de verdade: **braços e
-pernas na mesma frequência da passada** (a frequência sobe com a
-velocidade), braço em oposição à perna do mesmo lado, abrindo de leve
-pro lado e encolhendo quando vem pra frente (cotovelo dobrando),
-tronco girando contra o quadril a cada passada e corpo quicando no
-ritmo — com pose de deslize, tropeço e montaria. **No pulo ele dá um mortal completo no ar**, girando e alternando as artes que o Tahw mandou (costas → lado → frente → lado, em `img/personagem.png`, `img/personagem_lado.png` e `img/personagem_frente.png`), pousando de pé pra continuar correndo. Pra trocar pela arte nova, é só substituir
-esse arquivo mantendo o nome e proporções parecidas (PNG com fundo
-transparente funciona melhor).
+costas que o Tahw mandou), no tamanho original. O jogo recorta a
+arte em partes por máscara (corpo, braços e pernas) e anima a
+corrida de verdade: **braços e pernas mexendo na passada** (a
+frequência sobe com a velocidade), braço em oposição à perna do
+mesmo lado e corpo quicando no ritmo — com pose de deslize,
+tropeço e montaria. **O pulo é normal, sem mortal**: o giro
+alternando frente/lado/costas foi retirado a pedido do Tahw.
+Pra trocar pela arte nova, é só substituir esse arquivo mantendo
+o nome e proporções parecidas (PNG com fundo transparente
+funciona melhor).
 
 ## Presentes da live
 
