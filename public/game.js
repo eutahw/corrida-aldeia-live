@@ -72,8 +72,6 @@ const state = {
   // curtidas da live: barrinha até 100; bateu a meta, torcida levanta a
   // plaquinha "VAI, TAHW!" e ele fica rapidão por 5s (sem ocupar slot)
   likes:0, cheer:0, cheerQueue:0,
-  // pulo com mortal: giro completo no ar, alternando costas/lado/frente
-  flip:0
 };
 const LIKE_GOAL = 100; // curtidas pra torcida entrar em ação
 const MACAW_DUR = 7; // segundos de voo da arara do compartilhar
@@ -327,7 +325,6 @@ const sfx = {
     [0.15, 0.4, 0.7].forEach((d) => tone(180 + Math.random() * 160, 0.18, 'sine', 0.08, 420, d));
   },
   burn:() => { noise(0.4, 0.18, 3200); tone(700, 0.3, 'sawtooth', 0.1, 240); }, // chiado do pé na lava
-  flip:() => noise(0.4, 0.06, 1900), // vento do mortal no ar
   fireworks:() => { // explosão de fogos: estouro grave + estalinhos caindo
     tone(64, 0.7, 'sawtooth', 0.22, 34); noise(0.55, 0.22, 420);
     noise(0.35, 0.14, 2600, 0.08); noise(0.3, 0.1, 3200, 0.3);
@@ -355,9 +352,7 @@ let groundMat, roadMat, sun, hemi, groundMesh, roadMesh;
 const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], clouds = [], mountains = [], distantTrees = [], horizonMats = [];
 const fireworkBursts = [], fireworkQueue = []; // explosões coloridas dos fogos
 const cheerSigns = []; let cheerTex = null; // plaquinhas da torcida das curtidas
-let ambientParticles = null; const skyBirds = []; // poeira/folhas no ar + passarinhos longe
 let fireworkPush = 0;
-let flipGroup = null; const flipMeshes = {}; // mortal: artes costas/lado/frente
 const lavaStones = []; let lavaSpawnZ = 0, lavaLastLane = 0, lavaBubbleAt = 0; // empurrão visual do corredor pra trás (1 -> 0)
 
 // ---- texturas desenhadas em canvas (bonito sem pesar: nada de arquivo)
@@ -383,10 +378,10 @@ function speckle(cx, w, h, colors, n, sMin, sMax) {
 const TEX = {};
 function buildTextures() {
   TEX.grass = canvasTex(256, 256, (cx, w, h) => {
-    cx.fillStyle = '#3f9e35'; cx.fillRect(0, 0, w, h); // verde vivo e saturado
-    speckle(cx, w, h, ['#57b84b', '#2f7d2a', '#77cc5c', '#35702a', '#8fd45e'], 340, 7, 27);
+    cx.fillStyle = '#4c8a3d'; cx.fillRect(0, 0, w, h); // verde da grama
+    speckle(cx, w, h, ['#5da34e', '#3a7030', '#6fae57', '#406f34', '#7fb069'], 340, 7, 27);
     for (let i = 0; i < 2400; i++) { // fiozinhos de grama
-      cx.strokeStyle = ['#57b84b', '#2f7d2a', '#77cc5c', '#27602a'][i % 4];
+      cx.strokeStyle = ['#5da34e', '#3a7030', '#6fae57', '#335f2e'][i % 4];
       cx.lineWidth = 1.4;
       const x = rnd() * w, y = rnd() * h;
       cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + (rnd() - 0.5) * 5, y - 4 - rnd() * 6); cx.stroke();
@@ -394,8 +389,8 @@ function buildTextures() {
     speckle(cx, w, h, ['#ffd93b', '#ffffff', '#ff8c42'], 60, 1.2, 3); // florzinhas
   }, 16, 30);
   TEX.road = canvasTex(256, 256, (cx, w, h) => {
-    cx.fillStyle = '#b5793f'; cx.fillRect(0, 0, w, h); // terra quente e saturada
-    speckle(cx, w, h, ['#9a6535', '#c98d4e', '#8a5a2e', '#d9a05b'], 340, 5, 20);
+    cx.fillStyle = '#a87648'; cx.fillRect(0, 0, w, h); // terra da estrada
+    speckle(cx, w, h, ['#91643c', '#bb8954', '#8a5a2e', '#c79a63'], 340, 5, 20);
     // trilhas gastas onde o povo passa (duas faixas escuras)
     [52, 204].forEach((x) => {
       const g = cx.createLinearGradient(x - 34, 0, x + 34, 0);
@@ -417,7 +412,7 @@ function buildTextures() {
     // bordas: terra escura + matinhos
     cx.fillStyle = '#7e5227'; cx.fillRect(0, 0, 8, h); cx.fillRect(w - 8, 0, 8, h);
     for (let i = 0; i < 260; i++) {
-      cx.strokeStyle = ['#57a845', '#6fc258', '#438a34'][i % 3]; cx.lineWidth = 1.6;
+      cx.strokeStyle = ['#558a44', '#6a9e52', '#477a38'][i % 3]; cx.lineWidth = 1.6;
       const x = rnd() < 0.5 ? rnd() * 16 : w - rnd() * 16, y = rnd() * h;
       cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + (rnd() - 0.5) * 6, y - 5 - rnd() * 7); cx.stroke();
     }
@@ -469,11 +464,11 @@ function buildTextures() {
     speckle(cx, w, h, ['rgba(87,138,62,.75)', 'rgba(63,110,46,.8)'], 60, 2, 6); // musgo
   }, 1, 1);
   TEX.leaf = canvasTex(192, 192, (cx, w, h) => {
-    cx.fillStyle = '#1f7d2e'; cx.fillRect(0, 0, w, h);
-    speckle(cx, w, h, ['#2da33e', '#1c6b29', '#43b84b', '#155c22', '#63cc55'], 230, 8, 26);
+    cx.fillStyle = '#2f7038'; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['#3c8446', '#2a5f33', '#4c9450', '#234f2b', '#5da35c'], 230, 8, 26);
     for (let i = 0; i < 900; i++) { // folhinhas
       cx.save(); cx.translate(rnd() * w, rnd() * h); cx.rotate(rnd() * 6.3);
-      cx.fillStyle = ['#43c653', '#73d95f', '#238a35', '#9be15d', '#2da33e'][i % 5];
+      cx.fillStyle = ['#4c9450', '#6aab5e', '#357a40', '#84b96a', '#3c8446'][i % 5];
       cx.beginPath(); cx.ellipse(0, 0, 5 + rnd() * 4, 2.4 + rnd() * 2, 0, 0, 7); cx.fill(); cx.restore();
     }
     speckle(cx, w, h, ['#c1121f', '#e63946'], 22, 1.2, 2.4); // frutinhas vermelhas
@@ -579,25 +574,6 @@ function buildTextures() {
     }
   });
   TEX.cloud.wrapS = TEX.cloud.wrapT = THREE.ClampToEdgeWrapping;
-  // céu em degradê (azul vivo no topo, clarão quente no horizonte) com
-  // o sol desenhado: um plano lá atrás, sem custo por quadro
-  TEX.sky = canvasTex(512, 256, (cx, w, h) => {
-    const g = cx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#2f9be8'); g.addColorStop(0.42, '#63c7f2');
-    g.addColorStop(0.72, '#a8e6f5'); g.addColorStop(1, '#ffe3a3'); // azul vivo, clarão quente
-    cx.fillStyle = g; cx.fillRect(0, 0, w, h);
-    const sunX = w * 0.72, sunY = h * 0.3;
-    const glow = cx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 92);
-    glow.addColorStop(0, 'rgba(255,252,214,.98)');
-    glow.addColorStop(0.22, 'rgba(255,236,150,.82)');
-    glow.addColorStop(0.58, 'rgba(255,214,110,.28)');
-    glow.addColorStop(1, 'rgba(255,214,110,0)');
-    cx.fillStyle = glow; cx.fillRect(0, 0, w, h);
-    cx.fillStyle = '#fff8cf'; cx.beginPath(); cx.arc(sunX, sunY, 25, 0, 7); cx.fill();
-    cx.fillStyle = 'rgba(255,255,255,.34)'; // véu de luz no horizonte
-    cx.fillRect(0, h * 0.82, w, h * 0.18);
-  });
-  TEX.sky.wrapS = TEX.sky.wrapT = THREE.ClampToEdgeWrapping;
   // cordilheira ao fundo: três cristas desenhadas (longe azulada e com
   // névoa, perto verde-escura) num plano só — fecha o horizonte sem 3D.
   // Sem fog no material: a névoa já está pintada na textura, senão a
@@ -840,13 +816,6 @@ function placeDistantTree(m, z) { // (re)nasce lá no fundo, sorteando tamanho/l
   m.position.y = h / 2 - 0.4;
 }
 function buildHorizon() {
-  // céu em degradê atrás de tudo (tinge junto na mata fechada)
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(360, 132),
-    horizonMat(TEX.sky, 'cloud', 1, false));
-  sky.position.set(0, 34, -146);
-  sky.renderOrder = -6;
-  sky.userData.curve = 0.14;
-  scene.add(sky); mountains.push(sky);
   const layers = [
     // cordilheira longe e perto (a perto espelhada, pra não repetir)
     { tex: TEX.mountainRange, kind: 'mountain', w: 300, h: 46, y: 16.5, z: -132, flip: 1, opacity: 1, curve: 0.26, order: -4 },
@@ -899,79 +868,6 @@ function updateHorizon(move, t) {
     m.position.z += move * u.parallax; // vem contra, no ritmo da fileira
     if (m.position.z > 14) { m.position.z -= u.span; placeDistantTree(m); } // recicla lá no fundo
     m.position.x = u.side * u.absX + curveOffset(m.position.z) * 0.82;
-    m.rotation.z = Math.sin((t || 0) * 0.9 + m.position.z * 0.12 + u.side) * 0.009; // mata distante balançando
-  }
-}
-// ---- vida no ar: poeira da estrada + folhinhas voando + passarinhos
-// Um Points só (110 pontinhos reaproveitados, sem alocar por quadro) e
-// 6 passarinhos de duas asinhas: bonito e leve pra transmissão a 30 FPS.
-function buildSkyLife() {
-  const N = 110;
-  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
-  const seeds = new Float32Array(N * 2);
-  const dust = [[0.92, 0.76, 0.5], [0.85, 0.66, 0.4], [0.98, 0.85, 0.6]];
-  const leaves = [[0.35, 0.85, 0.3], [0.98, 0.82, 0.2], [1, 0.45, 0.6], [0.55, 0.95, 0.4]];
-  for (let i = 0; i < N; i++) {
-    const isDust = i < 55;
-    pos[i * 3] = (Math.random() * 2 - 1) * (isDust ? 4.6 : 8.5);
-    pos[i * 3 + 1] = isDust ? 0.12 + Math.random() * 0.85 : 0.7 + Math.random() * 3.4;
-    pos[i * 3 + 2] = 6 - Math.random() * 52;
-    const c = (isDust ? dust : leaves)[i % (isDust ? dust.length : leaves.length)];
-    col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
-    seeds[i * 2] = Math.random() * Math.PI * 2;
-    seeds[i * 2 + 1] = 0.5 + Math.random();
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  ambientParticles = new THREE.Points(geo, new THREE.PointsMaterial({
-    size: 0.17, map: TEX.cloud, vertexColors: true, transparent: true,
-    opacity: 0.78, depthWrite: false, sizeAttenuation: true
-  }));
-  ambientParticles.userData.seeds = seeds;
-  ambientParticles.frustumCulled = false;
-  scene.add(ambientParticles);
-  // passarinhos longe cruzando o céu, asinhas batendo
-  for (let i = 0; i < 6; i++) {
-    const bird = new THREE.Group();
-    const wingMat = new THREE.MeshBasicMaterial({ color: 0x1d4e6b, fog: false });
-    [-1, 1].forEach((side) => {
-      const pivot = new THREE.Group();
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.07, 0.22), wingMat);
-      wing.position.x = side * 0.42;
-      pivot.add(wing); pivot.userData.side = side;
-      bird.add(pivot);
-    });
-    bird.position.set(-38 + i * 13, 17 + (i % 3) * 3.2, -78 - (i % 2) * 14);
-    bird.userData.phase = i * 1.73;
-    bird.userData.speed = 1.5 + (i % 3) * 0.45;
-    scene.add(bird); skyBirds.push(bird);
-  }
-}
-function updateSkyLife(dt, move, t) {
-  if (ambientParticles) {
-    const pos = ambientParticles.geometry.attributes.position;
-    const arr = pos.array, seeds = ambientParticles.userData.seeds;
-    for (let i = 0; i < pos.count; i++) {
-      const ph = seeds[i * 2], sp = seeds[i * 2 + 1];
-      arr[i * 3 + 2] += move * 0.96 + dt * sp * 0.55; // vem contra, com o vento
-      arr[i * 3] += Math.sin(t * 2.1 + ph) * dt * 0.42; // folhinha dançando
-      arr[i * 3 + 1] += Math.cos(t * 1.7 + ph * 1.3) * dt * 0.22;
-      if (arr[i * 3 + 1] < 0.08) arr[i * 3 + 1] = 0.08;
-      if (arr[i * 3 + 2] > 7) { // passou da câmera: recicla lá na frente
-        arr[i * 3 + 2] -= 53;
-        arr[i * 3] = (Math.random() * 2 - 1) * (i < 55 ? 4.6 : 8.5);
-        arr[i * 3 + 1] = i < 55 ? 0.12 + Math.random() * 0.85 : 0.7 + Math.random() * 3.4;
-      }
-    }
-    pos.needsUpdate = true;
-  }
-  for (const bird of skyBirds) {
-    bird.position.x += dt * bird.userData.speed;
-    bird.position.y += Math.sin(t * 2.4 + bird.userData.phase) * dt * 0.35;
-    if (bird.position.x > 44) bird.position.x = -44;
-    const flap = Math.sin(t * 9 + bird.userData.phase) * 0.55;
-    bird.children.forEach((pivot) => { pivot.rotation.z = pivot.userData.side * flap; });
   }
 }
 const clock = { last: 0 };
@@ -1031,10 +927,6 @@ function initThree() {
   // transmissão; as sombrinhas redondas dos personagens continuam)
   renderer.shadowMap.type = THREE.PCFShadowMap;
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
-  if ('toneMapping' in renderer && THREE.ACESFilmicToneMapping !== undefined) {
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; // cor mais viva, sem estourar
-    renderer.toneMappingExposure = 1.09; // cor viva, sem estourar
-  }
   buildTextures();
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8fd4f5);
@@ -1043,8 +935,8 @@ function initThree() {
   camera.position.set(0, 5.4, 8.6);
   camera.lookAt(0, 1.4, -8);
   scene.add(camera); // pra pendurar braços/cocar da primeira pessoa nela
-  hemi = new THREE.HemisphereLight(0xd8f3ff, 0x3f8a33, 1.05); scene.add(hemi);
-  sun = new THREE.DirectionalLight(0xffd9a0, 1.55); // sol quente e vivo
+  hemi = new THREE.HemisphereLight(0xcfe8ff, 0x4a7a3a, 0.95); scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xfff1d6, 1.35);
   sun.position.set(11, 19, 7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -1093,7 +985,6 @@ function initThree() {
     }
   });
   updateClouds(0, 0); // posiciona/opacidade certa já no primeiro quadro
-  buildSkyLife();
   buildRunner(); buildCompanions(); buildJaguar(); buildFirstPersonOverlay();
   for (let i = 0; i < 26; i++) spawnScenery(-8 - i * 4.2);
   resize();
@@ -1120,22 +1011,7 @@ function buildRunner() {
     ['armL', [0.385, 0.375], armL, 0.024],
     ['armR', [0.615, 0.375], mirror(armL), 0.024]
   ];
-  const W = 2.14, H = 2.6, CY = 1.35; // mais encorpado: presença sem tampar a pista (faixas a 2,2)
-  // mortal no pulo: pivô no centro do corpo; durante o giro as partes
-  // somem e entram as artes inteiras (costas/lado/frente) alternando
-  flipGroup = new THREE.Group(); flipGroup.position.y = CY; runnerPose.add(flipGroup);
-  [['costas', 'img/personagem.png', 2.1], ['frente', 'img/personagem_frente.png', 1.52],
-   ['lado', 'img/personagem_lado.png', 0.55]].forEach(([name, src, wdt]) => {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(wdt, H),
-      new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.08,
-        side: THREE.DoubleSide, visible: false }));
-    mesh.castShadow = true; mesh.visible = false;
-    flipGroup.add(mesh); flipMeshes[name] = mesh;
-    new THREE.TextureLoader().load(src, (tex) => {
-      if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
-      mesh.material.map = tex; mesh.material.visible = true; mesh.material.needsUpdate = true;
-    });
-  });
+  const W = 1.9, H = 2.35, CY = 1.23; // tamanho original do personagem
   PARTS.forEach(([name, joint, poly, z]) => {
     const jx = (joint[0] - 0.5) * W, jy = CY + (0.5 - joint[1]) * H;
     const geo = new THREE.PlaneGeometry(W, H);
@@ -1143,10 +1019,10 @@ function buildRunner() {
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
       transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, visible: false
     }));
-    mesh.position.set(jx, jy - CY, z); // dentro do pivô do mortal
+    mesh.position.set(jx, jy, z);
     mesh.castShadow = true;
     mesh.userData.poly = poly;
-    flipGroup.add(mesh);
+    runnerPose.add(mesh);
     runnerParts[name] = mesh;
   });
   const tracePoly = (cx, poly, w, h) => {
@@ -1175,10 +1051,10 @@ function buildRunner() {
     });
   });
   // sombra simples
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.66, 18),
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.58, 18),
     new THREE.MeshBasicMaterial({ color: 0x14300f, transparent: true, opacity: 0.34 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03; shadow.name = 'shadow';
-  shadow.scale.set(1.18, 0.82, 1); // sombra mais larga, acompanha o corpo
+  shadow.scale.set(1, 0.78, 1);
   runner.add(shadow);
   scene.add(runner);
 }
@@ -1899,23 +1775,12 @@ function makeTree(big) {
   const trunk = cyl(0.16 * s, 0.26 * s, 1.9 * s, 0xffffff, 0, 0.95 * s, 0);
   trunk.material = texMat(TEX.bark); g.add(trunk);
   const leafMats = [texMat(TEX.leaf), texMat(TEX.leaf, 0xd8ffd0), texMat(TEX.leaf, 0xbfe8b8)];
-  g.userData.swayParts = [];
   [[1.08, 0, 2.45, 0], [0.78, 0.62, 1.95, 0.2], [0.72, -0.62, 2.05, -0.15], [0.6, 0.1, 3.05, -0.25]]
     .forEach((p, i) => {
       const b = ball(p[0] * s, 0xffffff, p[1] * s, p[2] * s, p[3] * s);
       b.material = leafMats[i % leafMats.length];
       b.scale.y = 0.88;
-      b.userData.baseX = b.position.x; b.userData.baseY = b.position.y;
-      b.userData.swayPhase = i * 1.37;
-      g.add(b); g.userData.swayParts.push(b); // copa balança com o vento
-    });
-  // frutinhas/flores na copa: pontinhos de cor viva sem pesar
-  [[0.55, 2.75, 0.72, 0xffd93b], [-0.72, 2.35, 0.55, 0xff5d8f], [0.15, 3.35, 0.42, 0xff8c42]]
-    .forEach((p) => {
-      const f = ball(0.11 * s, p[3], p[0] * s, p[1] * s, p[2] * s);
-      f.userData.baseX = f.position.x; f.userData.baseY = f.position.y;
-      f.userData.swayPhase = p[0] * 3;
-      g.add(f); g.userData.swayParts.push(f);
+      g.add(b);
     });
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
@@ -1946,7 +1811,6 @@ function spawnScenery(z) {
     obj.position.set(side * dist, 0, z + (Math.random() * 2 - 1));
     obj.userData.baseX = obj.position.x;
     obj.userData.baseRotY = Math.random() * Math.PI * 2;
-    obj.userData.swayPhase = Math.random() * Math.PI * 2;
     placeOnTrack(obj);
     scene.add(obj); scenery.push(obj);
     if (mata) { // mata fechada: segunda fileira colada
@@ -1954,7 +1818,6 @@ function spawnScenery(z) {
       extra.position.set(side * (8.6 + Math.random() * 3), 0, z - 2);
       extra.userData.baseX = extra.position.x;
       extra.userData.baseRotY = Math.random() * Math.PI * 2;
-      extra.userData.swayPhase = Math.random() * Math.PI * 2;
       placeOnTrack(extra);
       scene.add(extra); scenery.push(extra);
     }
@@ -2805,7 +2668,7 @@ function startRun() {
   cancelDino();
   cancelSloth(true);
   cancelFireworks();
-  endLava(); state.flip = 0;
+  endLava();
   state.firstPerson = 0; firstPersonK = 0; // começa sempre atrás dele
   cancelMacawFlight(); // voo anterior não continua; a fila espera a nova corrida
   cancelCheerSigns(); // plaquinha da corrida anterior sai; meta guardada dispara
@@ -2832,7 +2695,7 @@ function startCorgiReturn() {
   cancelDino(); // a nave leva o corredor: o dino fica pra trás
   cancelSloth(true); // e a preguiça também fica pra trás
   cancelFireworks();
-  endLava(); state.flip = 0;
+  endLava();
   state.firstPerson = 0; // a nave pega ele: câmera volta pra trás dele
   cancelMacawFlight(); // a nave pega ele: a arara solta e vai embora
   cancelCheerSigns();
@@ -2950,7 +2813,7 @@ function moveLane(dir) {
 }
 function jump() {
   if (!state.running || state.paused || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
-  if (state.y <= 0.01) { state.vy = 9.2; state.sliding = 0; state.flip = 0.0001; sfx.jump(); sfx.flip(); }
+  if (state.y <= 0.01) { state.vy = 9.2; state.sliding = 0; sfx.jump(); } // pulo normal, sem giro
 }
 function slide() {
   if (!state.running || state.paused || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
@@ -3408,8 +3271,8 @@ function shootArrow() {
 
 // ------------------------------------------------------------- zonas
 const ZONES = {
-  estrada: { sky:new THREE.Color(0x8fd4f5), fog:[34, 108], ground:new THREE.Color(0xffffff), cloud:new THREE.Color(0xffffff), mountain:new THREE.Color(0xffffff), forest:new THREE.Color(0xffffff), sun:1.55, hemi:1.05, label:'🌤️ Estrada da aldeia' },
-  mata:    { sky:new THREE.Color(0x2e6b4a), fog:[14, 62], ground:new THREE.Color(0xb7d8a4), cloud:new THREE.Color(0x729e82), mountain:new THREE.Color(0x7d9a8c), forest:new THREE.Color(0x86a98f), sun:0.78, hemi:0.72, label:'🌳 Mata fechada!' }
+  estrada: { sky:new THREE.Color(0x8fd4f5), fog:[34, 108], ground:new THREE.Color(0xffffff), cloud:new THREE.Color(0xffffff), mountain:new THREE.Color(0xffffff), forest:new THREE.Color(0xffffff), sun:1.35, hemi:0.95, label:'🌤️ Estrada da aldeia' },
+  mata:    { sky:new THREE.Color(0x2e6b4a), fog:[14, 62], ground:new THREE.Color(0xb7d8a4), cloud:new THREE.Color(0x729e82), mountain:new THREE.Color(0x7d9a8c), forest:new THREE.Color(0x86a98f), sun:0.7, hemi:0.65, label:'🌳 Mata fechada!' }
 };
 function setZone(zone) {
   if (state.zone === zone) return;
@@ -3599,18 +3462,13 @@ function tick(now) {
   if (groundMesh) { bendGround(groundMesh); bendGround(roadMesh); }
   updateClouds(dt, move); // nuvens vêm contra, em parallax com o cenário
   updateHorizon(move, t); // montanhas acompanham a curva; mata 2D recicla dos lados
-  updateSkyLife(dt, move, t); // poeira/folhas no ar + passarinhos no céu
   // personagem: pernas e braços animados de verdade (recortes da arte)
   const laneSpeed = (state.slippery > 0 ? 7 : 11) + Math.max(0, state.speed - 16) * 0.14;
   state.laneX += (LANES[state.lane + 1] - state.laneX) * Math.min(1, dt * laneSpeed);
   if (state.y > 0 || state.vy > 0) {
     state.y += state.vy * dt; state.vy -= 26 * dt;
-    if (state.y <= 0) { state.y = 0; state.vy = 0; state.flip = 0; noise(0.1, 0.05, 500); }
+    if (state.y <= 0) { state.y = 0; state.vy = 0; noise(0.1, 0.05, 500); }
   }
-  // mortal: giro completo durante o tempo de ar do pulo (~0,71s);
-  // deslizar no ar acelera o giro pra pousar de pé
-  if (state.flip > 0 && state.y > 0)
-    state.flip = Math.min(1, state.flip + dt / (state.vy < -6 ? 0.34 : 0.71));
   if (state.sliding > 0) state.sliding -= dt;
   runnerLiftY = macawLift(); // arara puxando ele pro céu
   let liftY = runnerLiftY, returnX = state.laneX, returnZ = 0;
@@ -3635,9 +3493,8 @@ function tick(now) {
   runner.position.set(returnX, state.y + liftY,
     returnZ + (state.corgiReturn > 0 ? 0 : fireworkPush * 0.85)); // fogos jogam ele pra trás
 
-  // ritmo da passada acompanha a velocidade (mais rápido = passada mais
-  // rápida); braços e pernas usam a MESMA fase, então o braço mexe
-  // exatamente na frequência da corrida, em oposição à perna do mesmo lado
+  // ritmo da passada acompanha a velocidade; braços e pernas usam a
+  // mesma fase, em oposição (braço contrário à perna do mesmo lado)
   const grounded = state.y <= 0.01;
   const runningNow = state.running && grounded && state.sliding <= 0 &&
     state.corgiReturn <= 0 && !state.caught && state.rescue <= 0 && state.macaw <= 0;
@@ -3656,15 +3513,14 @@ function tick(now) {
   const sw = Math.sin(runPhase) * runAmp, sw2 = Math.sin(runPhase + Math.PI) * runAmp;
   // corrida: perna pra frente, braço do mesmo lado pra trás (e vice-versa)
   let legLX = sw * 0.98, legRX = sw2 * 0.98;
-  // braço bem marcado na passada: vai pra frente/trás junto com a perna
-  // contrária, abre de leve pro lado e encolhe quando vem pra frente
-  // (cotovelo dobrando), tudo na mesma frequência das pernas
-  let armLX = sw2 * 1.02, armRX = sw * 1.02;
+  // braço na passada: vai pra frente/trás junto com a perna contrária,
+  // na mesma frequência das pernas (braços/pernas mexendo como sempre)
+  let armLX = sw2 * 0.78, armRX = sw * 0.78;
   let legLZ = 0.03, legRZ = -0.03;
-  let armLZ = -0.17 - sw2 * 0.16 + Math.sin(t * 1.8) * 0.03 * (1 - runAmp);
-  let armRZ = 0.17 + sw * 0.16 - Math.sin(t * 1.8) * 0.03 * (1 - runAmp);
+  let armLZ = -0.12 + Math.sin(t * 1.8) * 0.03 * (1 - runAmp);
+  let armRZ = 0.12 - Math.sin(t * 1.8) * 0.03 * (1 - runAmp);
   let legLScale = 1 - Math.max(0, sw) * 0.16, legRScale = 1 - Math.max(0, sw2) * 0.16;
-  let armLScale = 1 - Math.max(0, sw2) * 0.14, armRScale = 1 - Math.max(0, sw) * 0.14;
+  let armLScale = 1, armRScale = 1;
   // pulo: uma perna recolhida pra frente, outra esticada atrás, braços pra cima
   const rising = state.vy > 0;
   legLX = lerp(legLX, rising ? 1.0 : 0.5, airK);
@@ -3717,43 +3573,25 @@ function tick(now) {
   if (state.stumble > 0 && !panicK) { // tropeço: braços se debatendo
     armLZ += Math.sin(t * 26) * 0.4; armRZ -= Math.sin(t * 26) * 0.4;
   }
-  // mortal no ar: gira o pivô e alterna costas -> lado -> frente -> lado
-  const flipping = state.flip > 0 && state.y > 0.02 && state.macaw <= 0 &&
-    state.corgiReturn <= 0 && firstPersonK < 0.5;
-  if (flipGroup) {
-    flipGroup.rotation.x = flipping ? -state.flip * Math.PI * 2 : 0;
-    const deg = state.flip * 360;
-    const view = !flipping ? null
-      : deg < 45 || deg >= 315 ? 'costas'
-      : deg < 135 ? 'lado' : deg < 225 ? 'frente' : 'lado';
-    Object.keys(flipMeshes).forEach((k) => {
-      flipMeshes[k].visible = flipping && k === view;
-      if (k === 'lado') flipMeshes[k].scale.x = deg >= 225 && deg < 315 ? -1 : 1;
-      flipMeshes[k].material.opacity = 1 - firstPersonK;
-    });
-    Object.values(runnerParts).forEach((part) => { part.visible = !flipping; });
-  }
   if (runnerParts.legL) {
     runnerParts.legL.rotation.set(legLX, 0, legLZ); runnerParts.legL.scale.y = legLScale;
     runnerParts.legR.rotation.set(legRX, 0, legRZ); runnerParts.legR.scale.y = legRScale;
     runnerParts.armL.rotation.set(armLX, 0, armLZ);
     runnerParts.armR.rotation.set(armRX, 0, armRZ);
     runnerParts.armL.scale.y = armLScale; runnerParts.armR.scale.y = armRScale;
-    // tronco gira contra o quadril a cada passada (ombro contra perna),
-    // que é o que faz a corrida parecer viva de costas
-    runnerParts.body.rotation.y = Math.sin(runPhase) * 0.085 * runAmp;
-    runnerParts.body.rotation.z = Math.sin(runPhase) * 0.052 * runAmp;
-    runnerParts.body.rotation.x = -0.07 * runAmp + mountK * Math.sin(capyPhase) * 0.04;
+    runnerParts.body.rotation.y = 0;
+    runnerParts.body.rotation.z = 0;
+    runnerParts.body.rotation.x = mountK * Math.sin(capyPhase) * 0.04;
   }
   // corpo: quica no ritmo da passada, inclina na curva e pra frente
   const curveLean = state.curve * 0.24 * Math.min(1, state.speed / 24);
   const gallopBob = Math.abs(Math.sin(capyPhase)) * 0.07 * mountK;
-  runnerPose.position.y = Math.abs(Math.sin(runPhase)) * 0.115 * runAmp * (1 - mountK) +
+  runnerPose.position.y = Math.abs(Math.sin(runPhase)) * 0.085 * runAmp * (1 - mountK) +
     mountK * 0.68 + Math.sin(mountK * Math.PI) * 0.16 + gallopBob - slideK * 0.34;
-  runnerPose.rotation.z = Math.sin(runPhase) * 0.055 * runAmp - curveLean +
+  runnerPose.rotation.z = Math.sin(runPhase) * 0.04 * runAmp - curveLean +
     (state.stumble > 0 ? Math.sin(t * 30) * 0.13 : 0) +
     Math.sin(t * 39) * 0.07 * quakeK; // desequilibra na tremedeira
-  runnerPose.rotation.x = -0.11 * runAmp - airK * 0.06 + slideK * 0.78 + mountK * 0.04 +
+  runnerPose.rotation.x = -0.07 * runAmp - airK * 0.06 + slideK * 0.78 + mountK * 0.04 +
     fireworkPush * 0.38 + // explosão dos fogos joga o corpo pra trás
     flyK * (0.1 + Math.sin(t * 3.4) * 0.05); // balança pendurado no voo
   runner.visible = firstPersonK < 0.98 && !(state.invuln > 0 && state.corgiReturn <= 0 && !state.caught &&
@@ -3767,7 +3605,7 @@ function tick(now) {
   if (shadow) {
     shadow.position.y = 0.03 - runner.position.y;
     const s = Math.max(0.4, 1 - (state.y + runnerLiftY) * 0.14) * (1 + mountK * 0.7);
-    shadow.scale.set(s * 1.18, s * 0.82 * (1 + mountK * 0.8), 1); // larga, acompanha o corpo
+    shadow.scale.set(s, s * 0.78 * (1 + mountK * 0.8), 1);
   }
 
   // capivara de montaria: entra galopando, ele monta, ela derruba tudo;
@@ -3813,17 +3651,6 @@ function tick(now) {
   for (let i = scenery.length - 1; i >= 0; i--) {
     scenery[i].position.z += move;
     placeOnTrack(scenery[i]);
-    const swayParts = scenery[i].userData.swayParts;
-    if (swayParts) { // vegetação viva: copa balança com o vento da corrida
-      const basePh = scenery[i].userData.swayPhase || 0;
-      const wind = 1 + Math.min(1.6, state.speed / 22);
-      for (const part of swayParts) {
-        const ph = basePh + (part.userData.swayPhase || 0);
-        part.rotation.z = Math.sin(t * 1.65 * wind + ph) * 0.038;
-        part.position.x = part.userData.baseX + Math.sin(t * 1.65 * wind + ph) * 0.05;
-        part.position.y = part.userData.baseY + Math.cos(t * 2.1 * wind + ph) * 0.028;
-      }
-    }
     if (scenery[i].position.z > 14) { scene.remove(scenery[i]); scenery.splice(i, 1); }
   }
   for (let i = obstacles.length - 1; i >= 0; i--) {
