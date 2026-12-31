@@ -20,9 +20,22 @@ assert(game.includes('Estrada da aldeia'), 'trecho de estrada da aldeia');
 assert(game.includes('corrida-aldeia-recorde'), 'recorde salvo');
 assert(game.includes('state.lives = 3'), '3 vidas');
 ['gg','candy_cane','perfume','capybara','heart_me','rose','love_you','heart_hands',
- 'fireworks','mini_dino','donut','mustache','super_gg','coconut_tree','piranhas','galaxy']
+ 'fireworks','mini_dino','hood','donut','mustache','super_gg','coconut_tree','piranhas','galaxy']
  .forEach((k) => assert(game.includes(k + ':'), 'presente ' + k));
 assert(game.includes('state.active.length < 3'), 'máx 3 efeitos ativos');
+// pulo com mortal: giro completo alternando costas/lado/frente
+assert(game.includes('personagem_frente.png') && game.includes('personagem_lado.png') &&
+  fs.existsSync(path.join(root, 'public/img/personagem_frente.png')) &&
+  fs.existsSync(path.join(root, 'public/img/personagem_lado.png')),
+  'artes de frente e lado do mortal existem');
+assert(game.includes('state.flip = 0.0001') && game.includes('flipGroup.rotation.x') &&
+  game.includes("deg < 135 ? 'lado'"), 'mortal gira e alterna as artes no ar');
+// capuz do bem: chão de lava por 9s, pedras compridas, pisar queima
+assert(game.includes("hood:") && game.includes('dur:9') && game.includes('startLava') &&
+  game.includes('spawnLavaStone') && game.includes('Pisou na lava'),
+  'capuz do bem vira lava por 9s com pedras pra pular');
+assert(serverSrc.includes("'capuz do bem'") && serverSrc.includes('hood: 10'),
+  'servidor mapeia capuz do bem/hood, 10 moedas');
 assert(game.includes('state.chaos + 3'), 'caos enche 3% por presente');
 assert(game.includes('function spawnCrossingAnimal') && game.includes('crossVx'),
   'invasão: bichos atravessam a pista de um lado pro outro');
@@ -450,7 +463,7 @@ assert(game.includes("type === 'sloth_rock'") &&
   'pedra voa em arco, pousa virando obstáculo com baque');
 assert(game.includes('function updateSloth(dt, t)') &&
   game.includes('updateSloth(dt, t);') &&
-  game.includes("'sloth','bow'"),
+  game.includes("'sloth','lava','bow'"),
   'preguiça anima no loop e o relógio dela anda com os timers');
 assert(game.includes('if (state.sloth <= 0 && state.slothPerson) cancelSloth();') &&
   game.includes('function cancelSloth(removeRocks)') &&
@@ -646,7 +659,7 @@ assert(game.includes('ROAD_TINT[state.zone]') &&
 // poeira/folhas e passarinhos — mantendo o teto de 30 FPS
 assert(game.includes('TEX.sky') && game.includes('céu em degradê atrás de tudo'),
   'céu em degradê com sol atrás do horizonte');
-assert(game.includes('ACESFilmicToneMapping') && game.includes('toneMappingExposure = 1.14'),
+assert(game.includes('ACESFilmicToneMapping') && game.includes('toneMappingExposure = 1.09'),
   'cor mais viva com exposição ajustada');
 assert(game.includes('swayParts') && game.includes('vegetação viva: copa balança com o vento'),
   'copas das árvores balançam com o vento da corrida');
@@ -657,6 +670,25 @@ assert(game.includes('skyBirds') && game.includes('passarinhos longe cruzando o 
   'passarinhos cruzando o céu ao longe');
 assert(game.includes('updateSkyLife(dt, move, t)'),
   'vida no ar atualiza no loop, sem alocar por quadro');
+// diorama fofo da referência: flores/tufos nas bordas, bambuzal, placa,
+// luz suave de manhã e desfoque de fundo barato (sem pós-processamento)
+assert(game.includes('TEX.flowerBed') && game.includes('TEX.grassTuft') &&
+  game.includes('edgeDecor') && game.includes('TEX.flowerBed.offset.y'),
+  'canteiros de flores e tufos de grama fofa nas bordas, rolando com o cenário');
+assert(game.includes('function makeBamboo') && game.includes('TEX.bamboo') &&
+  game.includes('sceneryCount % 7'),
+  'bambuzal ocasional na beira da pista');
+assert(game.includes('function makeSign') && game.includes('TEX.sign') &&
+  game.includes('sceneryCount % 9'),
+  'placa de madeira ocasional na beira da pista');
+assert(game.includes('luz suave de manhã') && game.includes('0xffdfae'),
+  'luz suave e quente de manhã');
+assert(game.includes('desfoque de fundo barato') &&
+  game.includes('new THREE.Fog(0xcdeef2, 26, 92)'),
+  'fundo desfocado com névoa clarinha, pista/personagem nítidos');
+assert(css.includes('profundidade de campo barata') && css.includes('blur(26px)') &&
+  css.includes('#vignette::before'),
+  'flores desfocadas nos cantos via CSS, sem pós-processamento');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
@@ -705,6 +737,12 @@ async function main() {
   })).json();
   assert(demoFireworks.ok && demoFireworks.event.giftKey === 'fireworks' &&
     demoFireworks.event.diamonds === 5, 'demo de fogos pelo nome em inglês, 5 moedas');
+  const demoHood = await (await fetch(base + '/api/demo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gift: 'Capuz do Bem', from: 'Teste' })
+  })).json();
+  assert(demoHood.ok && demoHood.event.giftKey === 'hood' &&
+    demoHood.event.diamonds === 10, 'demo do capuz do bem pelo nome, 10 moedas');
   assert(!out.includes('@eutahw'), 'log não expõe a conta');
   console.log('smoke ok: servidor, página, imagem, demo e privacidade');
 }
