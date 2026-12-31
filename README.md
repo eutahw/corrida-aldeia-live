@@ -91,12 +91,12 @@ tropeço) · Heart Me (lontra traz vida extra + ímã de mangas por 5s;
 na janela de resgate de 10s, salva a corrida).
 
 **Atrapalham:** Rosa (o macaco aparece pendurado no cipó do lado esquerdo da pista — a notificação do presente fica à direita — e joga cascas de banana na pista, uma por uma) · Amo você (pista
-escorregadia por 5s) · Mãos fazendo coração (**câmera em primeira pessoa por 8s**: visão pelos olhos do corredor, braços balançando e pontas do cocar azul nas bordas da tela, transição suave entrando e saindo; troca de faixa, pulo e deslize continuam funcionando) · Fogos de Artifício (5 moedas: **explosão de fogos
+escorregadia por 5s) · Mãos fazendo coração (**câmera em primeira pessoa por 11s**: visão pelos olhos do corredor, braços balançando e pontas do cocar azul nas bordas da tela, transição suave entrando e saindo; troca de faixa, pulo e deslize continuam funcionando) · Fogos de Artifício (5 moedas: **explosão de fogos
 coloridos na frente do corredor empurra ele 30 metros pra trás** — a
 distância diminui animado, sem passar da largada; combo conta um por
 um, cada um volta mais 30m) · Mini
 Dino (**o dinossauro aparece com plaquinha do nome e fotinha de quem
-mandou, passa correndo pelo corredor e fica na frente dele por 8s
+mandou, passa correndo pelo corredor e fica na frente dele por 10s
 caçando e comendo as mangas da pista**, mastigando — as que ele come o
 corredor perde; depois acelera e some) · Donut (lama na pista) · Chapéu e
 Bigode (furacão empurra de faixa) · Super GG (arco e flecha: toque pra
@@ -119,6 +119,15 @@ no mesmo quadradinho fosco ("fulano compartilhou a live!"), quem
 compartilha pontua como herói, e tem botão **Compartilhar** no painel
 de teste escondido pra testar sem live. O servidor repassa o evento
 `share` do TikTok com nome, avatar e uniqueId de quem compartilhou.
+
+**Curtidas da live = torcida:** barrinha ❤️ visível na tela enchendo
+até **100** (ex.: 37/100). Bateu a meta, um torcedor levanta a
+plaquinha **"VAI, TAHW!"** na beira da pista, com som de torcida, e o
+corredor fica **rapidão (fôlego) por 5 segundos** — sem ocupar nenhum
+dos 3 slots de presente. A barrinha zera e repete a cada 100; meta
+batida fora da corrida espera e dispara na próxima. Tem botão
+**Curtidas +100** no painel de teste escondido. O servidor repassa o
+evento `like` do TikTok com a contagem.
 
 **Caos da Mata:** medidor enche 3% por presente; em 100%, invasão de
 jacarés, depois onças pintadas, depois jiboias na pista.
