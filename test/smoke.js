@@ -271,6 +271,20 @@ assert(!css.includes('#gift-ticker{display:none}') &&
   css.includes('#gift-ticker{right:6px;top:22%;height:min(320px,44vh);width:min(156px,39vw)}') &&
   css.includes('#gift-ticker{right:8px;top:30%;height:min(258px,56vh);width:clamp(176px,25vw,212px)}'),
   'listinha visível e legível no retrato estreito e na paisagem baixa');
+// banner de presente/aviso na mesma coluna: listinha some com fade e
+// volta quando o último quadradinho sai, sem parar a rolagem
+assert(game.includes("'gift-ticker','gift-ticker-track'") &&
+  game.includes('function syncGiftTickerVisibility') &&
+  game.includes("(bannerShowing && !els.banner.classList.contains('hidden'))") &&
+  game.includes("(toastShowing && !els.toast.classList.contains('hidden'))") &&
+  game.includes("els['gift-ticker'].classList.toggle('ticker-hidden', overlayVisible)"),
+  'listinha acompanha banner de presente e aviso do jogo');
+assert((game.match(/syncGiftTickerVisibility\(\);/g) || []).length >= 4,
+  'listinha sincroniza ao entrar e sair de cada fila de mensagens');
+assert(css.includes('transition:opacity .35s ease,visibility 0s linear 0s') &&
+  css.includes('#gift-ticker.ticker-hidden{opacity:0;visibility:hidden;transition:opacity .35s ease,visibility 0s linear .35s}') &&
+  css.includes('#gift-ticker-track{animation:ticker 42s linear infinite}'),
+  'fade suave da listinha sem travar a rolagem');
 
 // compartilhar a live: arara azul puxa o corredor pra voar pegando mangas no céu
 assert(serverSrc.includes('WebcastEvent.SHARE') &&
