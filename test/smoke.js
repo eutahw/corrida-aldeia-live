@@ -514,19 +514,24 @@ assert(game.includes('function cancelCheerSigns()') &&
   game.includes('processCheerQueue(); // meta de curtidas guardada'),
   'plaquinha limpa em nova corrida/corgi/fim e meta guardada dispara depois');
 
-// som ambiente da mata: WebAudio sem arquivo, passarinhos/rio/tambor
+// música do Tahw em loop baixinho + mata WebAudio bem baixinha por baixo
+assert(game.includes("new Audio('audio/rios-de-ouro.mp3')") &&
+  game.includes('musicEl.loop = true') &&
+  game.includes('const MUSIC_VOL = 0.16'),
+  'música Rios de Ouro em loop com volume baixo');
+assert(fs.existsSync(path.join(root, 'public/audio/rios-de-ouro.mp3')),
+  'arquivo da música existe em public/audio/');
 assert(game.includes('function buildAmbient()') &&
   game.includes('function updateAmbient(dt)') &&
-  game.includes('updateAmbient(dt); // mata: passarinhos, riozinho/vento e tamborzinho'),
+  game.includes('updateAmbient(dt); // música do Tahw + mata baixinha'),
   'ambiente da mata gerado por WebAudio e atualizado no loop');
 assert(game.includes('function birdChirp()') && game.includes('passarinho: motivo curto'),
   'passarinhos cantando de vez em quando');
 assert(game.includes("layer(1, 'bandpass', 760") && game.includes('riozinho correndo') &&
   game.includes('vento nas folhas'),
   'riozinho e vento suaves em loop ao fundo');
-assert(game.includes('function drumBeat()') && game.includes('chocalho de sementes') &&
-  game.includes('Math.max(0.34, 0.58 - Math.max(0, state.speed - 12.5) * 0.008)'),
-  'tamborzinho marcando o ritmo e acelerando com a velocidade');
+assert(game.includes('sem tamborzinho: quem marca o ritmo agora é a música'),
+  'tamborzinho saiu pra não brigar com a música');
 assert(game.includes("state.zone === 'mata' ? 1350 : 5200") &&
   game.includes('mata fechada = som abafado/fechado'),
   'na mata fechada o filtro fecha (abafado); na estrada abre');
@@ -534,8 +539,8 @@ assert(game.includes('function stopAmbient()') &&
   game.includes('stopAmbient(); // tela de fim: o ambiente para') &&
   game.includes('if (!state.sound) stopAmbient()'),
   'ambiente para na tela de fim e respeita o botão Som: sim/não');
-assert(game.includes('ducked ? 0.3 : 1'),
-  'ambiente abaixa no resgate/bote/nave pra não tampar os presentes');
+assert(game.includes('ducked ? 0.1 : 0.32'),
+  'mata bem baixinha por baixo da música e abaixa no resgate/bote/nave');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
