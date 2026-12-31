@@ -20,7 +20,7 @@ assert(game.includes('Estrada da aldeia'), 'trecho de estrada da aldeia');
 assert(game.includes('corrida-aldeia-recorde'), 'recorde salvo');
 assert(game.includes('state.lives = 3'), '3 vidas');
 ['gg','candy_cane','perfume','capybara','heart_me','rose','love_you','heart_hands',
- 'mini_dino','donut','mustache','super_gg','coconut_tree','piranhas','galaxy']
+ 'fireworks','mini_dino','donut','mustache','super_gg','coconut_tree','piranhas','galaxy']
  .forEach((k) => assert(game.includes(k + ':'), 'presente ' + k));
 assert(game.includes('state.active.length < 3'), 'máx 3 efeitos ativos');
 assert(game.includes('state.chaos + 3'), 'caos enche 3% por presente');
@@ -242,17 +242,21 @@ assert(game.includes("case 'rose':\n      startMonkeyThrow();") &&
   !game.includes("for (let i = 0; i < 5; i++) spawnObstacle('banana'"),
   'rosa dispara o macaco em vez de spawnar cascas do nada');
 
-// listinha de presentes no canto: maior pra ler na live, velocidade normal
-assert(css.includes('#gift-ticker{position:absolute;right:8px;top:23%;height:242px;width:150px'),
-  'listinha de presentes maior, continuando no canto direito');
-assert(css.includes('#gift-ticker-track{animation:ticker 30s linear infinite}'),
-  'listinha sobe em velocidade normal/confortável, sem acelerar');
-assert(css.includes('font-size:14px') && css.includes('.ticker-item small{') &&
-  css.includes('font-size:12px;line-height:1.25'),
-  'nome e descrição dos presentes maiores na listinha');
-assert(game.includes("'<div class=\"ticker-item\">' + giftIcon(g, 36)") &&
-  css.includes('.ticker-item img{width:36px;height:36px'),
-  'ícones dos presentes maiores na listinha');
+// listinha de presentes no canto: bem maior pra ler na live, velocidade normal
+assert(css.includes('#gift-ticker{position:absolute;right:10px;top:19%;height:clamp(300px,54vh,368px);width:clamp(184px,26vw,220px)'),
+  'listinha de presentes bem maior, continuando no canto direito sem tampar o centro');
+assert(css.includes('#gift-ticker-track{animation:ticker 42s linear infinite}'),
+  'volta mais lenta compensa os itens maiores: subida em velocidade normal');
+assert(css.includes('font-size:17px') && css.includes('.ticker-item small{') &&
+  css.includes('font-size:14.5px;line-height:1.28'),
+  'nome e descrição dos presentes bem maiores na listinha');
+assert(game.includes("'<div class=\"ticker-item\">' + giftIcon(g, 50)") &&
+  css.includes('.ticker-item img{width:50px;height:50px'),
+  'ícones dos presentes bem maiores na listinha');
+assert(!css.includes('#gift-ticker{display:none}') &&
+  css.includes('#gift-ticker{right:6px;top:22%;height:min(320px,44vh);width:min(156px,39vw)}') &&
+  css.includes('#gift-ticker{right:8px;top:30%;height:min(258px,56vh);width:clamp(176px,25vw,212px)}'),
+  'listinha visível e legível no retrato estreito e na paisagem baixa');
 
 // compartilhar a live: arara azul puxa o corredor pra voar pegando mangas no céu
 assert(serverSrc.includes('WebcastEvent.SHARE') &&
@@ -300,13 +304,13 @@ assert(game.includes('<h4>🦜 Compartilhar a live</h4>') &&
   'tela inicial/regras mencionam compartilhar = arara');
 
 
-// mãos fazendo coração: câmera em primeira pessoa por 8s (sem pássaros)
-assert(game.includes("heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:8") &&
-  game.includes("desc:'câmera em primeira pessoa por 8s'"),
-  'mãos fazendo coração dura 8s no slot, descrição de primeira pessoa');
-assert(game.includes('state.firstPerson = 8') &&
-  game.includes("'boost','firstPerson']"),
-  'efeito de primeira pessoa dispara e o timer conta os 8s');
+// mãos fazendo coração: câmera em primeira pessoa por 11s (sem pássaros)
+assert(game.includes("heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:11") &&
+  game.includes("desc:'câmera em primeira pessoa por 11s'"),
+  'mãos fazendo coração dura 11s no slot, descrição de primeira pessoa');
+assert(game.includes('state.firstPerson = 11') &&
+  game.includes("'boost','firstPerson','cheer']"),
+  'efeito de primeira pessoa dispara e o timer conta os 11s');
 assert(game.includes('let firstPersonK = 0') &&
   game.includes('firstPersonTarget - firstPersonK') &&
   game.includes('dt / 0.65') &&
@@ -333,9 +337,9 @@ assert(!game.includes('spawnBirds') && !game.includes('pássaros tampam') &&
 
 
 // mini dino: corre na frente com nome/foto de quem mandou, comendo as mangas
-assert(game.includes("mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:8") &&
-  game.includes("desc:'dino com nome/foto corre na frente comendo suas mangas por 8s'"),
-  'mini dino dura 8s no slot, descrição do dino comilão');
+assert(game.includes("mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:10") &&
+  game.includes("desc:'dino com nome/foto corre na frente comendo suas mangas por 10s'"),
+  'mini dino dura 10s no slot, descrição do dino comilão');
 assert(game.includes('function startDino(person)') &&
   game.includes("case 'mini_dino': startDino(item);") &&
   game.includes('applyGiftEffect(item.key, item)'),
@@ -365,11 +369,82 @@ assert(game.includes("toast('🦖 O dino de ' + person.from + ' tá comendo suas
   'aviso com o nome de quem mandou e mangas na pista pra disputar');
 assert(game.includes('if (state.dino <= 0 && state.dinoPerson) cancelDino();') &&
   game.includes('function cancelDino()'),
-  'acabou os 8s o dino some (e limpa em nova corrida/corgi/fim)');
+  'acabou os 10s o dino some (e limpa em nova corrida/corgi/fim)');
 assert(!game.includes('dino persegue e faz tropeçar') &&
   !game.includes('dino morde de vez em quando') &&
   !game.includes("toast('🦖 O dino tá atrás de você!')"),
   'efeito antigo do dino (perseguir atrás e morder) saiu de vez');
+
+// fogos de artifício: explosão na frente empurra 30m pra trás
+assert(game.includes("fireworks:    { name:'Fogos de Artifício', coins:5, help:false, dur:2") &&
+  game.includes("desc:'explosão de fogos te empurra 30m pra trás'") &&
+  game.includes('weight:15'),
+  'fogos 5 moedas, atrapalha, vilão leve, descrição dos 30m');
+assert(game.includes("case 'fireworks': startFireworks(item);") &&
+  game.includes('function startFireworks(item)') &&
+  game.includes('state.pushback += 30'),
+  'presente dispara os fogos e agenda o empurrão de 30m');
+assert(game.includes('state.distance = Math.max(0, state.distance - step)') &&
+  game.includes('if (state.distance <= 0) state.pushback = 0;'),
+  'distância diminui animado sem ficar negativa (para na largada)');
+assert(game.includes('function spawnFireworkBurst') &&
+  game.includes('THREE.AdditiveBlending') &&
+  game.includes('function updateFireworks(dt)') &&
+  game.includes('updateFireworks(dt);'),
+  'explosões coloridas de partículas na frente do corredor');
+assert(game.includes('fireworks:() =>') && game.includes('explosão de fogos: estouro grave'),
+  'som de explosão dos fogos');
+assert(game.includes("toast(back >= 30") &&
+  game.includes('Voltou 30m pra trás!') &&
+  game.includes('Voltou até a largada!'),
+  'aviso no quadradinho fosco com o nome de quem mandou');
+assert(game.includes('fireworkPush * 0.85') &&
+  game.includes('state.stumble = Math.max(state.stumble, 0.9)'),
+  'corredor tropeça e é jogado pra trás com a explosão');
+assert(serverSrc.includes("{ key: 'fireworks'") &&
+  serverSrc.includes("'fogos de artificio'") &&
+  serverSrc.includes("fireworks: 'Fogos de Artifício'") &&
+  serverSrc.includes('fireworks: 5'),
+  'servidor mapeia fireworks/fogos de artificio, demo de 5 moedas');
+assert(game.includes('function cancelFireworks()'),
+  'fogos limpam em nova corrida, corgi e fim de jogo');
+
+// curtidas: a cada 100 a torcida levanta a plaquinha e ele fica rapidão
+assert(game.includes('const LIKE_GOAL = 100') &&
+  game.includes('likes:0, cheer:0, cheerQueue:0'),
+  'meta de 100 curtidas no estado, sem ocupar slot de presente');
+assert(game.includes("else if (data.type === 'like') receiveLikes(data);") &&
+  serverSrc.includes("broadcast({ type: 'like', from: userNameOf(data), count:"),
+  'servidor repassa like com count e o jogo escuta');
+assert(game.includes('function receiveLikes(ev)') &&
+  game.includes('while (state.likes >= LIKE_GOAL)') &&
+  game.includes('state.likes -= LIKE_GOAL'),
+  'barrinha zera e repete a cada meta (meta dupla conta)');
+assert(html.includes('id="likes-fill"') && html.includes('id="likes-count">0/100') &&
+  css.includes('#likes{') && css.includes('#likes-fill{'),
+  'barrinha de curtidas visível na tela (❤️ 0/100)');
+assert(game.includes("els['likes-count'].textContent = state.likes + '/' + LIKE_GOAL"),
+  'contador da barrinha atualiza (ex.: 37/100)');
+assert(game.includes('function startCheer()') &&
+  game.includes('state.boost = Math.max(state.boost, 5)') &&
+  game.includes('rapidão por 5s'),
+  'bateu a meta: fôlego de velocidade por 5 segundos');
+assert(game.includes("cx.fillText('VAI, TAHW!', 256, 128)") &&
+  game.includes('function spawnCheerSign()') &&
+  game.includes('updateCheerSigns(dt, move, t)'),
+  'plaquinha VAI, TAHW! do torcedor na beira da pista');
+assert(game.includes('cheer:() =>') && game.includes('torcida: grito da galera'),
+  'som de torcida ao bater a meta');
+assert(game.includes("toast('❤️ 100 curtidas! VAI, TAHW! Fôlego por 5s!'"),
+  'aviso no quadradinho fosco ao bater a meta');
+assert(game.includes('data-likes="1"') && game.includes('receiveLikes({ count: 100 })'),
+  'botão de simular curtidas no painel de teste');
+assert(game.includes('a cada 100 a torcida levanta a plaquinha VAI, TAHW!') &&
+  html.includes('A cada 100 curtidas'),
+  'listinha, regras e tela inicial explicam as curtidas');
+assert(game.includes('function cancelCheerSigns()') &&
+  game.includes('processCheerQueue(); // meta de curtidas guardada'),
+  'plaquinha limpa em nova corrida/corgi/fim e meta guardada dispara depois');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
@@ -412,6 +487,12 @@ async function main() {
   })).json();
   assert(demoShare.ok && demoShare.event.type === 'share' &&
     demoShare.event.from === 'Teste', 'demo de compartilhar (arara)');
+  const demoFireworks = await (await fetch(base + '/api/demo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gift: 'Fireworks', from: 'Teste' })
+  })).json();
+  assert(demoFireworks.ok && demoFireworks.event.giftKey === 'fireworks' &&
+    demoFireworks.event.diamonds === 5, 'demo de fogos pelo nome em inglês, 5 moedas');
   assert(!out.includes('@eutahw'), 'log não expõe a conta');
   console.log('smoke ok: servidor, página, imagem, demo e privacidade');
 }
