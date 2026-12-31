@@ -72,6 +72,15 @@ ajudam ou atrapalham.
   **Som: sim/não**, destrava no primeiro toque, abaixa na janela de
   resgate/bote da onça/nave do corgi e **para com fade na tela de
   fim**.
+- **Performance pra transmissão**: o jogo roda com **teto de 30 FPS**
+  (quadro constante pro encoder da live, mesmo em tela de 60/90/120 Hz),
+  **pixel ratio no máximo 1.5**, sombra **PCF comum** (não a "soft",
+  bem mais cara por pixel) e fogos com **menos partículas** um
+  pouquinho maiores (mesmo brilho). Materiais/geometrias das
+  primitivas são **compartilhados** entre spawns, o chão só dobra de
+  novo quando a curva muda, o HUD só escreve no DOM quando o valor
+  muda e o loop não aloca objeto/array novo por quadro — tudo pra
+  acabar com as travadinhas pro público sem mudar o visual.
 - **Horizonte fechado**: cordilheira de **montanhas lá ao fundo** (dois
   planos desenhados em canvas, cristas azuladas com névoa pintada) +
   faixa de mata em silhueta fechando o fundo da pista + fileiras de
