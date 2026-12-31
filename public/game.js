@@ -24,7 +24,7 @@ const GIFTS = {
   rose:         { name:'Rosa', coins:1, help:false, dur:5, img:'img/rose.png', desc:'macaco joga cascas de banana na pista', weight:15 },
   love_you:     { name:'Amo você', coins:1, help:false, dur:5, emoji:'💕', desc:'pista escorregadia por 5s', weight:10 },
   heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:11, emoji:'🫶', desc:'câmera em primeira pessoa por 11s', weight:25 },
-  fireworks:    { name:'Fogos de Artifício', coins:5, help:false, dur:2, emoji:'🎆', desc:'explosão de fogos te empurra 30m pra trás', weight:15 },
+  fireworks:    { name:'Fogos de Artifício', coins:5, help:false, dur:2, emoji:'🎆', desc:'explosão de fogos te empurra 500m pra trás', weight:15 },
   mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:10, img:'img/mini_dino.png', desc:'dino com nome/foto corre na frente comendo suas mangas por 10s', weight:30 },
   donut:        { name:'Donut', coins:30, help:false, dur:10, img:'img/donut.png', desc:'lama escorregadia na pista', weight:30 },
   mustache:     { name:'Chapéu e Bigode', coins:99, help:false, dur:12, img:'img/mustache.png', desc:'furacão empurra de faixa', weight:50 },
@@ -113,6 +113,128 @@ function noise(dur, vol, freq, delay) {
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   src.connect(f); f.connect(g); g.connect(master); src.start(t);
 }
+// ---- som ambiente marcante da mata (WebAudio, sem arquivo externo):
+// passarinhos cantando de vez em quando, riozinho/vento suave em loop e
+// tamborzinho leve marcando o ritmo da corrida (acelera com a velocidade).
+// Na mata fechada um filtro lowpass fecha o som (abafado); na estrada abre.
+// Volume baixo de propósito, pra não tampar os sons dos presentes.
+const amb = {
+  built:false, gain:null, filter:null, birdTimer:2.2, drumTimer:0.4,
+  beat:0, refresh:0
+};
+function buildAmbient() {
+  if (!AC || amb.built) return;
+  amb.built = true;
+  amb.filter = AC.createBiquadFilter();
+  amb.filter.type = 'lowpass'; amb.filter.frequency.value = 5200; amb.filter.Q.value = 0.4;
+  amb.gain = AC.createGain(); amb.gain.gain.value = 0; // nasce mudo; updateAmbient abre
+  amb.filter.connect(amb.gain); amb.gain.connect(master);
+  // ruído marrom/rosa em loop: base do riozinho e do vento (sem arquivo)
+  const len = AC.sampleRate * 4;
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) { // integra o ruído branco = som de água/vento
+    const white = Math.random() * 2 - 1;
+    last = (last + 0.02 * white) / 1.02;
+    d[i] = last * 3.2;
+  }
+  const layer = (rate, type, freq, q, vol, lfoHz, lfoAmt) => {
+    const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+    src.playbackRate.value = rate;
+    const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = AC.createGain(); g.gain.value = vol;
+    const lfo = AC.createOscillator(); lfo.frequency.value = lfoHz; // respiro lento
+    const lfoGain = AC.createGain(); lfoGain.gain.value = lfoAmt;
+    lfo.connect(lfoGain); lfoGain.connect(g.gain);
+    src.connect(f); f.connect(g); g.connect(amb.filter);
+    src.start(); lfo.start();
+  };
+  layer(1, 'bandpass', 760, 0.45, 0.055, 0.07, 0.016);  // riozinho correndo
+  layer(0.62, 'lowpass', 380, 0.3, 0.075, 0.045, 0.03); // vento nas folhas
+}
+function ambTone(freq, dur, type, vol, slideTo, delay, pan) {
+  if (!AC || !amb.built) return;
+  const t = AC.currentTime + (delay || 0);
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, dur * 0.3));
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g);
+  if (pan && AC.createStereoPanner) {
+    const p = AC.createStereoPanner(); p.pan.value = pan;
+    g.connect(p); p.connect(amb.filter);
+  } else g.connect(amb.filter);
+  o.start(t); o.stop(t + dur + 0.03);
+}
+function ambNoiseHit(dur, vol, freq, delay) { // chocalhozinho do tambor
+  if (!AC || !amb.built) return;
+  const t = AC.currentTime + (delay || 0);
+  const len = Math.floor(AC.sampleRate * dur);
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = freq;
+  const g = AC.createGain(); g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(amb.filter); src.start(t);
+}
+function birdChirp() { // passarinho: motivo curto de 2-5 notas, cada vez um
+  const base = 2400 + Math.random() * 1800;
+  const pan = Math.random() * 1.4 - 0.7; // canta de um lado ou do outro
+  const notes = 2 + Math.floor(Math.random() * 4);
+  let at = 0;
+  for (let i = 0; i < notes; i++) {
+    const f = base * (0.9 + Math.random() * 0.35);
+    ambTone(f, 0.09 + Math.random() * 0.08, 'sine', 0.028,
+      f * (Math.random() < 0.5 ? 1.35 : 0.72), at, pan);
+    at += 0.11 + Math.random() * 0.1;
+  }
+}
+function drumBeat() { // tamborzinho: tum grave no tempo, tá agudo e chocalho
+  const step = amb.beat % 4; amb.beat += 1;
+  if (step === 0) ambTone(98, 0.24, 'sine', 0.16, 52);            // TUM (marcante)
+  else if (step === 2) ambTone(196, 0.15, 'triangle', 0.075, 118); // tá
+  else ambTone(82, 0.16, 'sine', 0.07, 50);                        // tum baixinho
+  if (step % 2 === 1) ambNoiseHit(0.05, 0.016, 5200);              // chocalho de sementes
+}
+function stopAmbient() { // telas de fim/início e botão Som: não -> silêncio suave
+  if (!AC || !amb.built) return;
+  amb.gain.gain.setTargetAtTime(0, AC.currentTime, 0.25);
+}
+function updateAmbient(dt) {
+  if (!state.sound) { stopAmbient(); return; }
+  if (!AC) return; // destrava no primeiro toque (ensureAudio), como os outros
+  buildAmbient();
+  const playing = state.running && !state.over;
+  const ducked = state.rescue > 0 || state.caught || state.corgiReturn > 0;
+  amb.refresh -= dt;
+  if (amb.refresh <= 0) { // volume/filtro suaves, sem encher a automação
+    amb.refresh = 0.25;
+    const target = !playing ? 0 : ducked ? 0.3 : 1; // abaixa no resgate/bote/nave
+    amb.gain.gain.setTargetAtTime(target, AC.currentTime, 0.4);
+    // mata fechada = som abafado/fechado; estrada da aldeia = som aberto
+    amb.filter.frequency.setTargetAtTime(
+      state.zone === 'mata' ? 1350 : 5200, AC.currentTime, 0.8);
+  }
+  if (!playing || ducked) return; // sem passarinho/tambor fora da corrida
+  amb.birdTimer -= dt;
+  if (amb.birdTimer <= 0) {
+    birdChirp();
+    amb.birdTimer = state.zone === 'mata'
+      ? 2.4 + Math.random() * 3.6   // na mata canta mais seguido (e abafado)
+      : 3.5 + Math.random() * 4.5;
+  }
+  amb.drumTimer -= dt;
+  if (amb.drumTimer <= 0) {
+    drumBeat();
+    // ritmo acompanha a corrida: ~0,58s por batida no começo, ~0,34s no teto
+    amb.drumTimer = Math.max(0.34, 0.58 - Math.max(0, state.speed - 12.5) * 0.008);
+  }
+}
+
 const sfx = {
   jump:() => tone(320, 0.18, 'sine', 0.12, 640),
   slide:() => noise(0.25, 0.08, 600),
@@ -2167,7 +2289,7 @@ function processToastQueue() {
   }, next.ms);
 }
 function startRun() {
-  ensureAudio();
+  ensureAudio(); // destrava o áudio; o ambiente da mata entra no loop
   state.running = true; state.over = false;
   state.distance = 0; state.time = 0; state.seeds = 0; state.lives = 3;
   state.speed = 12.5; state.boost = 0; state.speedMark = 0;
@@ -2254,6 +2376,7 @@ function finishCorgiReturn() {
   processCheerQueue();
 }
 function endRun(caughtByJaguar) {
+  stopAmbient(); // tela de fim: o ambiente para (fade suave)
   state.startIntro = 0; state.introSlapped = false;
   cancelMonkeyThrow();
   cancelDino();
@@ -2516,7 +2639,7 @@ function applyGiftEffect(key, item) {
     case 'heart_hands':
       state.firstPerson = 11; sfx.firstPerson();
       toast('🫶 Câmera em primeira pessoa por 11s!', 2600); break;
-    case 'fireworks': startFireworks(item); break; // fogos empurram 30m pra trás
+    case 'fireworks': startFireworks(item); break; // fogos empurram 500m pra trás
     case 'mini_dino': startDino(item); break; // dino na frente comendo as mangas
     case 'donut':
       for (let i = 0; i < 4; i++) spawnObstacle('mud', Math.floor(Math.random() * 3) - 1, -50 - i * 13);
@@ -2533,12 +2656,12 @@ function applyGiftEffect(key, item) {
   updateHUD();
 }
 // Fogos de Artifício (5 moedas): explosão colorida na frente do corredor
-// empurra ele 30 metros pra trás (a distância diminui animado, sem ficar
-// negativa — a menos de 30m da largada, volta só até o começo). Combo
-// conta um por um: cada presente que dispara volta mais 30m.
+// empurra ele 500 metros pra trás (a distância diminui animado, sem ficar
+// negativa — a menos de 500m da largada, volta só até o começo). Combo
+// conta um por um: cada presente que dispara volta mais 500m.
 function startFireworks(item) {
-  const back = Math.min(30, Math.floor(state.distance));
-  state.pushback += 30; // o tick desconta animado e para no zero
+  const back = Math.min(500, Math.floor(state.distance));
+  state.pushback += 500; // o tick desconta animado e para no zero
   state.stumble = Math.max(state.stumble, 0.9); // tropeça com o susto
   state.speed = Math.max(7, state.speed * 0.55);
   fireworkPush = 1;
@@ -2551,8 +2674,8 @@ function startFireworks(item) {
     x: state.laneX + s[0], y: s[1], z: s[2],
     color: colors[(i + Math.floor(Math.random() * colors.length)) % colors.length]
   }));
-  toast(back >= 30
-    ? '🎆 Fogos de ' + item.from + '! Voltou 30m pra trás!'
+  toast(back >= 500
+    ? '🎆 Fogos de ' + item.from + '! Voltou 500m pra trás!'
     : '🎆 Fogos de ' + item.from + '! Voltou até a largada!', 2800);
 }
 function spawnFireworkBurst(x, y, z, color) {
@@ -2747,6 +2870,7 @@ function tick(now) {
   clock.last = now;
   const t = now / 1000;
   pollGamepad();
+  updateAmbient(dt); // mata: passarinhos, riozinho/vento e tamborzinho
   // terremoto do coqueiro: intensidade da tremedeira (suaviza no finalzinho)
   const quakeK = state.quake > 0 && state.running && state.rescue <= 0
     ? Math.min(1, state.quake / 1.6) : 0;
@@ -2797,10 +2921,10 @@ function tick(now) {
       state.zoneDist += state.speed * dt * 0.62;
       if (state.zoneDist > 260) setZone(state.zone === 'estrada' ? 'mata' : 'estrada');
     }
-    // fogos: desconta os 30m animado, sem passar da largada (distância
+    // fogos: desconta os 500m animado, sem passar da largada (distância
     // nunca fica negativa; chegou no zero, o resto do empurrão se perde)
     if (state.pushback > 0 && state.rescue <= 0 && !state.caught && state.corgiReturn <= 0) {
-      const step = Math.min(state.pushback, dt * 40);
+      const step = Math.min(state.pushback, dt * 170); // 500m em ~3s
       state.pushback -= step;
       state.distance = Math.max(0, state.distance - step);
       if (state.distance <= 0) state.pushback = 0;
@@ -3347,7 +3471,9 @@ function refreshSoundBtn() { els['sound-toggle'].textContent = 'Som: ' + (state.
 els['sound-toggle'].addEventListener('click', () => {
   state.sound = !state.sound;
   localStorage.setItem('corrida-som', state.sound ? 'sim' : 'nao');
-  refreshSoundBtn(); ensureAudio(); sfx.click();
+  refreshSoundBtn();
+  if (!state.sound) stopAmbient(); // Som: não cala também o ambiente
+  ensureAudio(); sfx.click(); // Som: sim: o loop religa o ambiente se correndo
 });
 
 // ------------------------------------------------------------- live

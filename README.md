@@ -51,6 +51,18 @@ ajudam ou atrapalham.
   e dos lados, dando dimensão de movimento. Entram e saem com fade e
   reciclam lá no fundo (14 planos com a mesma textura, sem pesar); na
   mata fechada elas escurecem junto com o céu.
+- **Som ambiente marcante da mata** (gerado por WebAudio, sem arquivo
+  externo): durante a corrida, **passarinhos cantando de vez em
+  quando** (cada canto um motivo diferente, de um lado ou do outro),
+  **riozinho e vento nas folhas** suaves ao fundo e um **tamborzinho
+  leve marcando o ritmo** (tum grave no tempo, tá agudo e chocalho de
+  sementes), que **acelera um pouco conforme a velocidade** da corrida
+  sobe. Na **mata fechada** o som fica **abafado/fechado** (filtro
+  lowpass) e os passarinhos cantam mais seguido; na **estrada da
+  aldeia** abre de novo. Volume baixo pra não tampar os sons dos
+  presentes, respeita o botão **Som: sim/não**, destrava no primeiro
+  toque como os outros sons, abaixa na janela de resgate/bote da
+  onça/nave do corgi e **para com fade na tela de fim**.
 - **Horizonte fechado**: cordilheira de **montanhas lá ao fundo** (dois
   planos desenhados em canvas, cristas azuladas com névoa pintada) +
   faixa de mata em silhueta fechando o fundo da pista + fileiras de
@@ -97,9 +109,9 @@ na janela de resgate de 10s, salva a corrida).
 
 **Atrapalham:** Rosa (o macaco aparece pendurado no cipó do lado esquerdo da pista — a notificação do presente fica à direita — e joga cascas de banana na pista, uma por uma) · Amo você (pista
 escorregadia por 5s) · Mãos fazendo coração (**câmera em primeira pessoa por 11s**: visão pelos olhos do corredor, braços balançando e pontas do cocar azul nas bordas da tela, transição suave entrando e saindo; troca de faixa, pulo e deslize continuam funcionando) · Fogos de Artifício (5 moedas: **explosão de fogos
-coloridos na frente do corredor empurra ele 30 metros pra trás** — a
+coloridos na frente do corredor empurra ele 500 metros pra trás** — a
 distância diminui animado, sem passar da largada; combo conta um por
-um, cada um volta mais 30m) · Mini
+um, cada um volta mais 500m) · Mini
 Dino (**o dinossauro aparece com plaquinha do nome e fotinha de quem
 mandou, passa correndo pelo corredor e fica na frente dele por 10s
 caçando e comendo as mangas da pista**, mastigando — as que ele come o
