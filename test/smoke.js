@@ -320,6 +320,19 @@ assert(game.includes('state.macawQueue.push(person)') &&
   game.includes('function processMacawQueue') &&
   game.includes('próximo compartilhamento da fila já entra'),
   'compartilhou voando: espera na fila e entra depois');
+assert(game.includes('const MACAW_COOLDOWN_MS = 2 * 60 * 1000') &&
+  game.includes('const macawLastShareAt = new Map()') &&
+  game.includes('String(person.uniqueId || person.from).trim().toLowerCase()') &&
+  game.includes('if (!isTest && macawLastShareAt.has(shareId)) return; // spam: ignora calado, sem banner') &&
+  game.includes('if (!isTest) macawLastShareAt.set(shareId, now)'),
+  'anti-spam: mesma pessoa só chama arara 1x a cada 2min, repetição ignorada sem mensagem');
+assert(game.includes('const MACAW_QUEUE_MAX = 3') &&
+  game.includes('if (state.macawQueue.length >= MACAW_QUEUE_MAX) return;') &&
+  !game.includes('state.macawQueue.length < 20'),
+  'fila de araras no máximo 3; fila cheia ignora sem gastar o cooldown');
+assert(game.includes('1x a cada 2 min por pessoa') &&
+  game.includes('test: true'),
+  'listinha/regras avisam o limite por pessoa; botão de teste fora da trava');
 assert(game.includes("item.key === 'share'") &&
   game.includes("'compartilhou a live! 🦜'") &&
   game.includes('a arara azul te puxou pra voar e pegar mangas no céu!'),
