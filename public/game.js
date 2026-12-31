@@ -51,6 +51,10 @@ const state = {
   // perseguição causada por tropeço (tropeçar de novo com ela colada = pega)
   jaguar:0, jaguarDur:0, jaguarThreat:false, jaguarRoar:0,
   caught:false, jaguarCatch:0, lastTripAt:-99,
+  // largada: onça deitada dormindo, ele dá um tapa e sai correndo
+  startIntro:0, introSlapped:false,
+  // invasão: bichos atravessando a pista, um de cada vez com espaço
+  invasionSpawn:0, invasionLeft:0, invasionSide:1,
   // resgate: vidas acabaram -> 10s de espera por um Heart Me da live
   rescue:0,
   // compartilhar a live: arara azul puxa o corredor pra voar por 7s
@@ -124,6 +128,10 @@ const sfx = {
   jaguarRoar:() => { // rugido da onça: grave, áspero, em duas ondas
     tone(72, 0.95, 'sawtooth', 0.26, 48); tone(108, 0.8, 'square', 0.1, 64);
     noise(0.85, 0.16, 520); tone(58, 0.6, 'sawtooth', 0.2, 42, 0.42); noise(0.5, 0.1, 380, 0.42);
+  },
+  slap:() => { // tapa na onça deitada: estalo seco + baque
+    noise(0.09, 0.24, 2600); tone(420, 0.12, 'square', 0.12, 130);
+    noise(0.16, 0.13, 700, 0.03);
   },
   quake:() => { // terremoto: estrondo grave e longo, com réplicas
     tone(46, 2.4, 'sawtooth', 0.24, 30); noise(2.2, 0.2, 240);
@@ -1351,6 +1359,18 @@ function jaguarAppear(dur, threat) {
   if (jaguarMesh) jaguarMesh.visible = true;
   sfx.jaguarRoar();
 }
+// Largada (animação de saída, ~2,7s, sem frase na tela): a onça começa
+// DEITADA dormindo do ladinho da pista, o corredor chega, dá um TAPA
+// nela, ela acorda assustada rugindo e sai correndo atrás dele — depois
+// fica pra trás como sempre. Não trava o jogo: ele já sai correndo.
+const INTRO_DUR = 2.7, INTRO_SLAP_AT = 1.15;
+function startJaguarIntro() {
+  state.startIntro = INTRO_DUR; state.introSlapped = false;
+  state.jaguar = 0; state.jaguarDur = 0; state.jaguarThreat = false;
+  state.jaguarRoar = 0;
+  jaguarX = 1.35;
+  if (jaguarMesh) jaguarMesh.visible = true;
+}
 function catchByJaguar() {
   if (state.caught) return;
   state.caught = true; state.jaguarCatch = 1.15;
@@ -1364,15 +1384,44 @@ function catchByJaguar() {
 function updateJaguar(dt, t) {
   if (!jaguarMesh) return;
   if (state.jaguarRoar > 0) state.jaguarRoar = Math.max(0, state.jaguarRoar - dt);
-  const visible = state.jaguar > 0 || state.caught || state.rescue > 0;
+  const intro = state.startIntro > 0 && state.running && !state.over &&
+    state.rescue <= 0 && !state.caught && state.corgiReturn <= 0;
+  const visible = intro || state.jaguar > 0 || state.caught || state.rescue > 0;
   jaguarMesh.visible = visible;
   if (!visible) return;
-  const galloping = state.running && !state.over && state.rescue <= 0;
+  const galloping = state.running && !state.over && state.rescue <= 0 &&
+    (!intro || state.introSlapped);
   if (galloping) jaguarPhase += dt * (5.5 + state.speed * 0.5);
   // proximidade: 1 = colada atrás, 0 = ficou pra trás (sai por baixo da tela)
   let near = state.jaguarDur > 0 ? Math.pow(Math.max(0, Math.min(1, state.jaguar / state.jaguarDur)), 0.7) : 0;
   let targetX = state.laneX * 0.55 + 0.95; // do ladinho, pra cabeça aparecer
   let z = 6.9 - near * 4.1, y = -0.85 * (1 - near), scale = 0.78 + 0.22 * near;
+  let lieK = 0; // 1 = deitada dormindo, 0 = de pé galopando
+  if (intro) {
+    const e = INTRO_DUR - state.startIntro; // segundos desde a largada
+    const clamp01 = (x) => Math.max(0, Math.min(1, x));
+    const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+    const lerp = (a, b, k) => a + (b - a) * k;
+    if (!state.introSlapped && e >= INTRO_SLAP_AT) {
+      state.introSlapped = true;
+      sfx.slap(); // tapa!
+      state.jaguarRoar = 0.95;
+      sfx.jaguarRoar(); // acorda assustada, rugindo
+      if (navigator.vibrate) navigator.vibrate(70);
+    }
+    // ela vem deitada na frente, do lado direito dele; o tapa é quando
+    // ela passa do ladinho (z ~ -0,6); depois pula pra trás dele e galopa
+    const approachK = smooth(0, INTRO_SLAP_AT, e);
+    const leapK = smooth(INTRO_SLAP_AT, INTRO_SLAP_AT + 0.55, e);
+    const chaseK = smooth(INTRO_SLAP_AT + 0.55, INTRO_DUR, e);
+    targetX = lerp(state.laneX + 1.35, state.laneX + 1.5, approachK);
+    z = lerp(-5.2, -0.6, approachK);
+    lieK = 1 - leapK;
+    y = Math.sin(leapK * Math.PI) * 0.55; // pulinho do susto
+    targetX = lerp(targetX, state.laneX * 0.55 + 0.95, chaseK);
+    z = lerp(z, 3.1, Math.max(leapK * 0.45, chaseK));
+    scale = lerp(0.94, 1.02, chaseK);
+  }
   if (state.rescue > 0) { // janela de resgate: ela segura ele, colada do lado
     targetX = state.laneX + 1.25; z = 1.9; y = 0; scale = 1.05;
   } else if (state.caught && state.jaguarCatch > 0) { // bote final
@@ -1391,18 +1440,29 @@ function updateJaguar(dt, t) {
   jaguarMesh.rotation.z = -state.curve * 0.16 * Math.min(1, state.speed / 24);
   const body = jaguarParts.body;
   const bob = galloping ? Math.abs(Math.sin(jaguarPhase)) * 0.13 : Math.sin(t * 2.2) * 0.02;
-  body.position.y = bob;
-  body.rotation.x = galloping ? Math.sin(jaguarPhase) * 0.07 : 0;
+  // deitada: corpo baixo no chão, respirando devagar; levanta no susto
+  body.position.y = bob * (1 - lieK) - lieK * 0.42 +
+    lieK * Math.sin(t * 1.6) * 0.025;
+  body.rotation.x = (galloping ? Math.sin(jaguarPhase) * 0.07 : 0) * (1 - lieK) + lieK * 0.06;
+  body.rotation.z = lieK * 0.16; // tombada de lado, dormindo
   jaguarParts.legs.forEach((l) => {
     if (galloping) {
-      l.pivot.rotation.x = Math.sin(jaguarPhase + l.phase) * (l.front ? 0.85 : 0.95);
-      l.lower.rotation.x = Math.max(0, Math.sin(jaguarPhase + l.phase + 0.9)) * 0.9;
+      const gx = Math.sin(jaguarPhase + l.phase) * (l.front ? 0.85 : 0.95);
+      const gl = Math.max(0, Math.sin(jaguarPhase + l.phase + 0.9)) * 0.9;
+      // patas dobradas embaixo do corpo enquanto deitada
+      l.pivot.rotation.x = gx * (1 - lieK) + lieK * (l.front ? 1.25 : -1.15);
+      l.lower.rotation.x = gl * (1 - lieK) + lieK * 1.5;
+    } else if (lieK > 0) {
+      l.pivot.rotation.x = l.front ? 1.25 : -1.15;
+      l.lower.rotation.x = 1.5;
     } else { l.pivot.rotation.x *= 0.9; l.lower.rotation.x *= 0.9; }
   });
   jaguarParts.tail.rotation.y = Math.sin(t * 3.4) * 0.35;
   jaguarParts.tail.rotation.z = Math.sin(t * 2.3) * 0.14;
-  jaguarParts.head.rotation.x = galloping ? Math.sin(jaguarPhase + 0.6) * 0.08 : Math.sin(t * 1.7) * 0.05;
-  jaguarParts.head.rotation.y = (state.caught || state.rescue > 0) ? 0.55 : Math.sin(t * 1.3) * 0.1;
+  jaguarParts.head.rotation.x = (galloping ? Math.sin(jaguarPhase + 0.6) * 0.08
+    : Math.sin(t * 1.7) * 0.05) * (1 - lieK) + lieK * 0.55; // cabeça baixa, dormindo
+  jaguarParts.head.rotation.y = ((state.caught || state.rescue > 0) ? 0.55
+    : Math.sin(t * 1.3) * 0.1) * (1 - lieK) + lieK * 0.35;
   // boca abre no rugido
   const roarK = state.jaguarRoar > 0 ? Math.min(1, state.jaguarRoar / 0.35) : 0;
   jaguarParts.jaw.rotation.x = roarK * 0.62;
@@ -1529,13 +1589,58 @@ function makeObstacle(type) {
   } else if (type === 'banana') {
     g.add(makeBananaPeel());
   } else if (type === 'animal') {
-    const kinds = [0x3e6b35, 0xd99a2b, 0x4a7c59]; // jacaré, onça, jiboia
-    const c = kinds[state.invasionKind % 3];
-    const body = ball(0.5, c, 0, 0.42, 0); body.scale.set(0.85, 0.7, 1.7); g.add(body);
-    g.add(box(0.55, 0.4, 0.8, c, 0, 0.5, -0.95));
-    g.add(ball(0.09, 0x111111, -0.16, 0.78, -1.05)); g.add(ball(0.09, 0x111111, 0.16, 0.78, -1.05));
-    if (state.invasionKind % 3 === 1) for (let i = 0; i < 6; i++)
-      g.add(ball(0.09, 0x3a2410, (Math.random() - 0.5) * 0.7, 0.72, (Math.random() - 0.5) * 1.3));
+    // bicho da invasão do Caos: jacaré, onça ou jiboia, virado pra
+    // frente (-z); ao atravessar, o grupo gira pro lado do movimento
+    const kind = state.invasionKind % 3;
+    g.userData.kind = kind;
+    if (kind === 0) { // jacaré: corpo comprido, focinho largo, rabo e cristas
+      const c = 0x3e6b35, dark = 0x2c4f26;
+      const body = ball(0.5, c, 0, 0.38, 0.15); body.scale.set(0.8, 0.58, 1.9); g.add(body);
+      const snout = box(0.52, 0.26, 0.95, c, 0, 0.34, -0.95); g.add(snout);
+      g.add(box(0.56, 0.1, 0.9, dark, 0, 0.2, -0.95)); // mandíbula
+      [-1, 1].forEach((sd) => {
+        g.add(ball(0.11, dark, sd * 0.2, 0.62, -0.62)); // olhos saltados
+        g.add(ball(0.055, 0x111111, sd * 0.2, 0.68, -0.66));
+        g.add(ball(0.05, 0xffffff, sd * 0.22, 0.24, -1.3)); // dentinho
+        [[-0.45, -0.35], [0.45, -0.35], [-0.45, 0.65], [0.45, 0.65]].forEach((lp) => {
+          const leg = cyl(0.09, 0.07, 0.42, dark, lp[0], 0.2, lp[1]);
+          leg.rotation.z = lp[0] > 0 ? -0.7 : 0.7; g.add(leg);
+        });
+      });
+      for (let i = 0; i < 5; i++) { // cristas nas costas
+        const ridge = cone(0.11, 0.24, dark, 0, 0.68, -0.35 + i * 0.34);
+        g.add(ridge);
+      }
+      const tail = cone(0.3, 1.5, c, 0, 0.34, 1.55);
+      tail.rotation.x = Math.PI / 2 - 0.12; tail.scale.x = 0.55; g.add(tail);
+    } else if (kind === 1) { // onça pintada: corpo, cabeça, patas e rabo
+      const c = 0xd99a2b;
+      const body = ball(0.5, 0xffffff, 0, 0.62, 0.05);
+      body.material = texMat(TEX.jaguar); body.scale.set(0.82, 0.78, 1.55); g.add(body);
+      const head = ball(0.34, 0xffffff, 0, 0.92, -0.88);
+      head.material = texMat(TEX.jaguar); g.add(head);
+      g.add(ball(0.19, 0xf7e3c0, 0, 0.8, -1.14)); // focinho claro
+      [-1, 1].forEach((sd) => {
+        g.add(ball(0.06, 0x140b04, sd * 0.15, 0.98, -1.16)); // olhos
+        const ear = ball(0.13, c, sd * 0.23, 1.2, -0.78); ear.scale.z = 0.45; g.add(ear);
+        [[-0.28, -0.45], [0.28, -0.45], [-0.3, 0.55], [0.3, 0.55]].forEach((lp) => {
+          g.add(cyl(0.1, 0.08, 0.62, c, lp[0], 0.31, lp[1]));
+        });
+      });
+      const tail = cyl(0.07, 0.05, 1.1, c, 0.12, 0.85, 1.05);
+      tail.rotation.x = 0.9; g.add(tail);
+      g.add(ball(0.1, 0x2e1c0c, 0.2, 1.18, 1.42)); // ponta do rabo
+    } else { // jiboia: segmentos ondulando, cabeça e língua
+      const c = 0x4a7c59, dark = 0x2f5238;
+      for (let i = 0; i < 7; i++) {
+        const seg = ball(0.34 - i * 0.028, i % 2 ? dark : c,
+          Math.sin(i * 1.15) * 0.22, 0.3, -0.75 + i * 0.42);
+        seg.scale.set(1, 0.72, 1.25); seg.name = 'snake-seg-' + i; g.add(seg);
+      }
+      const head = ball(0.3, c, 0, 0.42, -1.2); head.scale.set(0.9, 0.7, 1.25); g.add(head);
+      [-1, 1].forEach((sd) => g.add(ball(0.055, 0x111111, sd * 0.15, 0.55, -1.38)));
+      const tongue = box(0.05, 0.03, 0.42, 0xc1121f, 0, 0.36, -1.62); g.add(tongue);
+    }
   }
   g.userData.type = type;
   if (type !== 'mud') g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
@@ -2021,7 +2126,7 @@ function placeToast() {
   if (els.toast.classList.contains('hidden')) return;
   const landscape = window.innerWidth > window.innerHeight && window.innerHeight <= 520;
   const baseTop = Math.round(window.innerHeight *
-    (landscape ? 0.16 : window.innerWidth <= 640 ? 0.185 : 0.18));
+    (landscape ? 0.14 : window.innerWidth <= 640 ? 0.155 : 0.15));
   const bannerVisible = bannerShowing && !els.banner.classList.contains('hidden');
   els.toast.style.top = (bannerVisible
     ? Math.max(baseTop, els.banner.offsetTop + els.banner.offsetHeight + 10)
@@ -2072,8 +2177,8 @@ function startRun() {
   spawnTimer = 1.2; seedTimer = 0.6;
   els['start-screen'].classList.add('hidden');
   els['end-screen'].classList.add('hidden');
-  // sem frase na tela: ela aparecendo e rugindo já dizem tudo
-  jaguarAppear(4.2, false); // aparece rugindo e corre atrás, depois fica pra trás
+  // sem frase na tela: onça deitada, tapa, susto e perseguição dizem tudo
+  startJaguarIntro(); // deitada dormindo -> tapa -> acorda e corre atrás
   updateHUD();
   processQueue(); // presentes guardados disparam na nova corrida
   processMacawQueue(); // compartilhamento guardado chama a arara
@@ -2113,6 +2218,7 @@ function resetRunToStart() {
   state.zone = 'estrada'; state.zoneDist = 0;
   state.caught = false; state.jaguarCatch = 0; state.lastTripAt = -99; jaguarX = 0.95;
   state.jaguar = 0; state.jaguarDur = 0; state.jaguarThreat = false; state.jaguarRoar = 0;
+  state.startIntro = 0; state.introSlapped = false;
   if (jaguarMesh) jaguarMesh.visible = false;
   runPhase = 0; mountK = 0; airK = 0; slideK = 0;
   obstacles.splice(0).forEach((o) => scene.remove(o));
@@ -2125,7 +2231,7 @@ function finishCorgiReturn() {
   state.corgiReturn = 0;
   if (shipMesh) shipMesh.visible = false;
   state.invuln = 2;
-  jaguarAppear(4.2, false); // largada de novo: onça rugindo atrás
+  startJaguarIntro(); // largada de novo: onça deitada, tapa e perseguição
   toast('🏁 De volta à largada — distância zerada!', 2800);
   updateHUD();
   if (state.chaos >= 100 && state.invasion <= 0) startInvasion();
@@ -2134,6 +2240,7 @@ function finishCorgiReturn() {
   processCheerQueue();
 }
 function endRun(caughtByJaguar) {
+  state.startIntro = 0; state.introSlapped = false;
   cancelMonkeyThrow();
   cancelDino();
   cancelFireworks();
@@ -2218,6 +2325,7 @@ function trip(ob) {
     toast('🛡️ A bengala doce te salvou!');
     if (ob) breakObstacle(ob); return;
   }
+  state.startIntro = 0; state.introSlapped = false; // tropeço cancela a largada
   // tropeçou de novo com a onça ainda colada atrás = ela alcança
   const chained = state.jaguarThreat && state.jaguar > 0;
   state.lives -= 1; state.invuln = 1.8; state.stumble = 0.7;
@@ -2504,10 +2612,31 @@ function cancelFireworks() {
 const INVASIONS = ['🦎 Invasão de jacarés!', '🐆 Invasão de onças pintadas!', '🐍 Invasão de jiboias!'];
 function startInvasion() {
   state.invasion = 10;
+  state.invasionLeft = 7; // bichos que ainda vão atravessar
+  state.invasionSpawn = 0; // primeiro entra já
+  state.invasionSide = Math.random() < 0.5 ? -1 : 1;
   toast(INVASIONS[state.invasionKind % 3], 3200);
   sfx.roar();
-  for (let i = 0; i < 6; i++)
-    setTimeout(() => { if (state.running) spawnObstacle('animal', Math.floor(Math.random() * 3) - 1, -80 - i * 4); }, i * 900);
+}
+// Bicho da invasão ATRAVESSA a pista de um lado pro outro, virando
+// obstáculo móvel nas faixas: encostar tropeça (escudo/capivara/
+// invencibilidade protegem, igual aos outros obstáculos; dá pra pular
+// por cima ou trocar de faixa). Um de cada vez, espaçados no tempo e
+// alternando o lado de entrada — sempre sobra caminho pra desviar.
+function spawnCrossingAnimal() {
+  const side = state.invasionSide;
+  state.invasionSide = -side;
+  const lane = Math.floor(Math.random() * 3) - 1; // faixa onde ele chega no corredor
+  const z = -72;
+  const o = spawnObstacle('animal', lane, z);
+  const startX = side * 6.4, endX = LANES[lane + 1];
+  const travel = Math.abs(z) / Math.max(8, state.speed); // tempo até o corredor
+  o.userData.baseX = startX;
+  o.userData.crossVx = (endX - startX) / travel; // atravessa e chega na faixa
+  o.userData.baseRotY = side < 0 ? -Math.PI / 2 : Math.PI / 2; // focinho pro movimento
+  o.userData.crossPhase = Math.random() * 6;
+  placeOnTrack(o);
+  return o;
 }
 function renderEffects() {
   els['effects-count'].textContent = state.active.length + '/3';
@@ -2677,6 +2806,15 @@ function tick(now) {
       if (state.corgiReturn <= 0) finishCorgiReturn();
     }
     if (state.dino <= 0 && state.dinoPerson) cancelDino(); // acabou os 10s: ele some
+    // animação de largada: tapa na onça deitada, depois perseguição normal
+    if (state.startIntro > 0 && !returning && !state.caught && state.rescue <= 0) {
+      state.startIntro -= dt;
+      if (state.startIntro <= 0) {
+        state.startIntro = 0;
+        // ela já tá galopando atrás: entra no relógio normal de ficar pra trás
+        state.jaguar = 3.4; state.jaguarDur = 4.2; state.jaguarThreat = false;
+      }
+    }
     // onça fica pra trás com o tempo (pausa se a nave do corgi levou ele)
     if (state.jaguar > 0 && !returning && !state.caught && state.rescue <= 0) {
       state.jaguar -= dt;
@@ -2688,6 +2826,14 @@ function tick(now) {
     if (state.active.length !== before) processQueue(); else if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) renderEffects();
     if (state.invasion > 0 && state.rescue <= 0 && !returning) {
       state.invasion -= dt;
+      if (state.invasionLeft > 0 && !state.caught) {
+        state.invasionSpawn -= dt;
+        if (state.invasionSpawn <= 0) {
+          state.invasionSpawn = 1.15; // espaçados: sempre dá pra desviar
+          state.invasionLeft -= 1;
+          spawnCrossingAnimal();
+        }
+      }
       if (state.invasion <= 0) { state.chaos = 0; state.invasionKind += 1; }
     }
     // furacão empurra de faixa
@@ -2804,6 +2950,21 @@ function tick(now) {
     legRX = lerp(legRX, Math.sin(t * 6.2 + Math.PI) * 0.38, flyK);
     legLZ = lerp(legLZ, 0.14, flyK); legRZ = lerp(legRZ, -0.14, flyK);
   }
+  if (state.startIntro > 0 && !panicK) {
+    // tapa na onça deitada: braço direito arma pra trás e desce no tapa
+    const e = INTRO_DUR - state.startIntro;
+    const clamp01 = (x) => Math.max(0, Math.min(1, x));
+    const windK = clamp01((e - (INTRO_SLAP_AT - 0.38)) / 0.3); // arma
+    const slapK = clamp01((e - INTRO_SLAP_AT) / 0.14); // desce de uma vez
+    const recoverK = clamp01((e - INTRO_SLAP_AT - 0.3) / 0.45); // volta a correr
+    const slapPose = Math.max(windK * (1 - slapK), slapK) * (1 - recoverK);
+    if (slapPose > 0) {
+      armRX = armRX * (1 - slapPose) +
+        (-1.5 * windK * (1 - slapK) + 0.95 * slapK) * slapPose;
+      armRZ = armRZ * (1 - slapPose) + 0.9 * slapPose; // braço pro lado dela (direita)
+      armLX = armLX * (1 - slapPose) + 0.7 * slapPose;
+    }
+  }
   if (state.stumble > 0 && !panicK) { // tropeço: braços se debatendo
     armLZ += Math.sin(t * 26) * 0.4; armRZ -= Math.sin(t * 26) * 0.4;
   }
@@ -2903,8 +3064,19 @@ function tick(now) {
       continue;
     }
     o.position.z += move;
+    if (o.userData.type === 'animal' && o.userData.crossVx) {
+      // atravessando a pista de um lado pro outro enquanto vem
+      o.userData.baseX += o.userData.crossVx * dt;
+      const ph = t * 8 + (o.userData.crossPhase || 0);
+      o.position.y = Math.abs(Math.sin(ph)) * 0.09; // passinhos/ondulação
+      o.rotation.z = Math.sin(ph) * 0.05;
+      if (o.userData.kind === 2) // jiboia ondula os segmentos
+        o.children.forEach((seg, si) => {
+          if (seg.name && seg.name.indexOf('snake-seg-') === 0)
+            seg.position.x = Math.sin(si * 1.15 + t * 7) * 0.24;
+        });
+    }
     placeOnTrack(o);
-    if (o.userData.type === 'animal') o.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.12;
     // montado na capivara: ela derruba TUDO na faixa dele (tronco, pedra,
     // galho, lama, banana e até bicho da invasão) e protege do tropeço
     if (state.capy > 0 && state.macaw <= 0 && o.position.z > -8 && o.position.z < 0.9 &&
