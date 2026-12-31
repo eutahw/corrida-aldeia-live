@@ -26,6 +26,7 @@ const GIFTS = {
   heart_hands:  { name:'Mãos fazendo coração', coins:5, help:false, dur:11, emoji:'🫶', desc:'câmera em primeira pessoa por 11s', weight:25 },
   fireworks:    { name:'Fogos de Artifício', coins:5, help:false, dur:2, emoji:'🎆', desc:'explosão de fogos te empurra 500m pra trás', weight:15 },
   mini_dino:    { name:'Mini Dino', coins:10, help:false, dur:10, img:'img/mini_dino.png', desc:'dino com nome/foto corre na frente comendo suas mangas por 10s', weight:30 },
+  hood:         { name:'Capuz do Bem', coins:10, help:false, dur:9, emoji:'🌋', desc:'o chão vira lava por 9s: pula de pedra em pedra!', weight:35 },
   donut:        { name:'Donut', coins:30, help:false, dur:10, img:'img/donut.png', desc:'lama escorregadia na pista', weight:30 },
   mustache:     { name:'Chapéu e Bigode', coins:99, help:false, dur:12, img:'img/mustache.png', desc:'furacão empurra de faixa', weight:50 },
   super_gg:     { name:'Super GG', coins:100, help:false, dur:15, emoji:'🏹', desc:'arco e flecha: toque pra acertar obstáculos', weight:60 },
@@ -45,7 +46,7 @@ const state = {
   record:Number(localStorage.getItem('corrida-aldeia-recorde') || 0),
   chaos:0, invasion:0, invasionKind:0, zone:'estrada', zoneDist:0,
   active:[], queue:[], heroes:{}, villains:{}, sound:localStorage.getItem('corrida-som') !== 'nao',
-  corgiReturn:0, corgiResetDone:false, bow:0, shield:0, magnet:0, capy:0, slippery:0, quake:0, dark:0, hurricane:0, dino:0, sloth:0,
+  corgiReturn:0, corgiResetDone:false, bow:0, shield:0, magnet:0, capy:0, slippery:0, quake:0, dark:0, hurricane:0, dino:0, sloth:0, lava:0,
   curve:0, curveTarget:0, curveDist:0, boost:0, speedMark:0,
   // onça perseguidora: jaguar = segundos visível atrás, jaguarThreat =
   // perseguição causada por tropeço (tropeçar de novo com ela colada = pega)
@@ -70,7 +71,9 @@ const state = {
   pushback:0,
   // curtidas da live: barrinha até 100; bateu a meta, torcida levanta a
   // plaquinha "VAI, TAHW!" e ele fica rapidão por 5s (sem ocupar slot)
-  likes:0, cheer:0, cheerQueue:0
+  likes:0, cheer:0, cheerQueue:0,
+  // pulo com mortal: giro completo no ar, alternando costas/lado/frente
+  flip:0
 };
 const LIKE_GOAL = 100; // curtidas pra torcida entrar em ação
 const MACAW_DUR = 7; // segundos de voo da arara do compartilhar
@@ -319,6 +322,12 @@ const sfx = {
     [1560, 1760, 2090].forEach((f, i) => tone(f, 0.32, 'sine', 0.055, f * 1.12, i * 0.16));
     [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.2, 'triangle', 0.1, null, 0.1 + i * 0.1));
   },
+  lava:() => { // lava borbulhando: grave + borbulhas subindo
+    noise(1.2, 0.16, 300); tone(58, 1.1, 'sawtooth', 0.16, 40);
+    [0.15, 0.4, 0.7].forEach((d) => tone(180 + Math.random() * 160, 0.18, 'sine', 0.08, 420, d));
+  },
+  burn:() => { noise(0.4, 0.18, 3200); tone(700, 0.3, 'sawtooth', 0.1, 240); }, // chiado do pé na lava
+  flip:() => noise(0.4, 0.06, 1900), // vento do mortal no ar
   fireworks:() => { // explosão de fogos: estouro grave + estalinhos caindo
     tone(64, 0.7, 'sawtooth', 0.22, 34); noise(0.55, 0.22, 420);
     noise(0.35, 0.14, 2600, 0.08); noise(0.3, 0.1, 3200, 0.3);
@@ -347,7 +356,9 @@ const obstacles = [], seedsArr = [], scenery = [], arrows = [], animals = [], cl
 const fireworkBursts = [], fireworkQueue = []; // explosões coloridas dos fogos
 const cheerSigns = []; let cheerTex = null; // plaquinhas da torcida das curtidas
 let ambientParticles = null; const skyBirds = []; // poeira/folhas no ar + passarinhos longe
-let fireworkPush = 0; // empurrão visual do corredor pra trás (1 -> 0)
+let fireworkPush = 0;
+let flipGroup = null; const flipMeshes = {}; // mortal: artes costas/lado/frente
+const lavaStones = []; let lavaSpawnZ = 0, lavaLastLane = 0, lavaBubbleAt = 0; // empurrão visual do corredor pra trás (1 -> 0)
 
 // ---- texturas desenhadas em canvas (bonito sem pesar: nada de arquivo)
 let _seed = 7;
@@ -410,6 +421,21 @@ function buildTextures() {
       const x = rnd() < 0.5 ? rnd() * 16 : w - rnd() * 16, y = rnd() * h;
       cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + (rnd() - 0.5) * 6, y - 5 - rnd() * 7); cx.stroke();
     }
+  }, 1, 22);
+  TEX.lava = canvasTex(256, 256, (cx, w, h) => { // chão de lava borbulhando
+    const g = cx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#d63c00'); g.addColorStop(0.5, '#f26200'); g.addColorStop(1, '#c22e00');
+    cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+    speckle(cx, w, h, ['#ff8a00', '#ffb300', '#ff6a00', '#e64a00'], 260, 6, 26);
+    speckle(cx, w, h, ['#ffd54d', '#fff3b0'], 90, 2, 7); // borbulhas claras
+    speckle(cx, w, h, ['#7a1a00', '#5c1200'], 70, 4, 14); // crosta escura
+    cx.strokeStyle = 'rgba(255,213,77,.85)'; cx.lineWidth = 2.4; // rachaduras brilhando
+    for (let i = 0; i < 16; i++) {
+      let x = rnd() * w, y = rnd() * h; cx.beginPath(); cx.moveTo(x, y);
+      for (let j = 0; j < 5; j++) { x += (rnd() - 0.5) * 34; y += rnd() * 22; cx.lineTo(x, y); }
+      cx.stroke();
+    }
+    cx.fillStyle = '#4a0e00'; cx.fillRect(0, 0, 8, h); cx.fillRect(w - 8, 0, 8, h); // bordas
   }, 1, 22);
   TEX.bark = canvasTex(128, 256, (cx, w, h) => {
     cx.fillStyle = '#6e4525'; cx.fillRect(0, 0, w, h);
@@ -1095,6 +1121,21 @@ function buildRunner() {
     ['armR', [0.615, 0.375], mirror(armL), 0.024]
   ];
   const W = 2.14, H = 2.6, CY = 1.35; // mais encorpado: presença sem tampar a pista (faixas a 2,2)
+  // mortal no pulo: pivô no centro do corpo; durante o giro as partes
+  // somem e entram as artes inteiras (costas/lado/frente) alternando
+  flipGroup = new THREE.Group(); flipGroup.position.y = CY; runnerPose.add(flipGroup);
+  [['costas', 'img/personagem.png', 2.1], ['frente', 'img/personagem_frente.png', 1.52],
+   ['lado', 'img/personagem_lado.png', 0.55]].forEach(([name, src, wdt]) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(wdt, H),
+      new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.08,
+        side: THREE.DoubleSide, visible: false }));
+    mesh.castShadow = true; mesh.visible = false;
+    flipGroup.add(mesh); flipMeshes[name] = mesh;
+    new THREE.TextureLoader().load(src, (tex) => {
+      if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+      mesh.material.map = tex; mesh.material.visible = true; mesh.material.needsUpdate = true;
+    });
+  });
   PARTS.forEach(([name, joint, poly, z]) => {
     const jx = (joint[0] - 0.5) * W, jy = CY + (0.5 - joint[1]) * H;
     const geo = new THREE.PlaneGeometry(W, H);
@@ -1102,10 +1143,10 @@ function buildRunner() {
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
       transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, visible: false
     }));
-    mesh.position.set(jx, jy, z);
+    mesh.position.set(jx, jy - CY, z); // dentro do pivô do mortal
     mesh.castShadow = true;
     mesh.userData.poly = poly;
-    runnerPose.add(mesh);
+    flipGroup.add(mesh);
     runnerParts[name] = mesh;
   });
   const tracePoly = (cx, poly, w, h) => {
@@ -2763,6 +2804,7 @@ function startRun() {
   cancelDino();
   cancelSloth(true);
   cancelFireworks();
+  endLava(); state.flip = 0;
   state.firstPerson = 0; firstPersonK = 0; // começa sempre atrás dele
   cancelMacawFlight(); // voo anterior não continua; a fila espera a nova corrida
   cancelCheerSigns(); // plaquinha da corrida anterior sai; meta guardada dispara
@@ -2789,6 +2831,7 @@ function startCorgiReturn() {
   cancelDino(); // a nave leva o corredor: o dino fica pra trás
   cancelSloth(true); // e a preguiça também fica pra trás
   cancelFireworks();
+  endLava(); state.flip = 0;
   state.firstPerson = 0; // a nave pega ele: câmera volta pra trás dele
   cancelMacawFlight(); // a nave pega ele: a arara solta e vai embora
   cancelCheerSigns();
@@ -2906,7 +2949,7 @@ function moveLane(dir) {
 }
 function jump() {
   if (!state.running || state.paused || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
-  if (state.y <= 0.01) { state.vy = 9.2; state.sliding = 0; sfx.jump(); }
+  if (state.y <= 0.01) { state.vy = 9.2; state.sliding = 0; state.flip = 0.0001; sfx.jump(); sfx.flip(); }
 }
 function slide() {
   if (!state.running || state.paused || state.corgiReturn > 0 || state.caught || state.rescue > 0 || state.macaw > 0) return;
@@ -3101,6 +3144,7 @@ function applyGiftEffect(key, item) {
       toast('🫶 Câmera em primeira pessoa por 11s!', 2600); break;
     case 'fireworks': startFireworks(item); break; // fogos empurram 500m pra trás
     case 'mini_dino': startDino(item); break; // dino na frente comendo as mangas
+    case 'hood': startLava(item); break; // capuz do bem: chão vira lava por 9s
     case 'donut':
       for (let i = 0; i < 4; i++) spawnObstacle('mud', Math.floor(Math.random() * 3) - 1, -50 - i * 13);
       toast('🍩 Lama na pista!'); break;
@@ -3114,6 +3158,77 @@ function applyGiftEffect(key, item) {
     case 'galaxy': state.dark = 12; toast('🌌 Noite escura... só as mangas brilham'); break;
   }
   updateHUD();
+}
+// Capuz do Bem (10 moedas): o chão vira LAVA por 9 segundos. A pista
+// borbulha e só dá pra correr pulando de pedra comprida em pedra comprida
+// (plataformas nas faixas, sempre alcançáveis: a próxima fica no máximo
+// 1 faixa pro lado). Pisou na lava = queimou (tropeça/perde vida),
+// respeitando escudo da bengala, capivara montada e voo da arara.
+function startLava(item) {
+  state.lava = 9;
+  if (roadMat && TEX.lava) { roadMat.map = TEX.lava; roadMat.needsUpdate = true; }
+  lavaStones.splice(0).forEach((st) => scene.remove(st.mesh));
+  lavaLastLane = state.lane;
+  lavaSpawnZ = 6; // primeira pedra já embaixo dele: dá tempo de reagir
+  spawnLavaStone(state.lane, 2, 12);
+  lavaSpawnZ = -4;
+  sfx.lava();
+  if (navigator.vibrate) navigator.vibrate([100, 60, 100]);
+  toast('🌋 Capuz de ' + item.from + ': O CHÃO É LAVA! Pula de pedra em pedra!', 3000);
+}
+function spawnLavaStone(lane, z, len) {
+  const mesh = new THREE.Group();
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.2, len),
+    new THREE.MeshLambertMaterial({ map: TEX.stone }));
+  top.position.y = 0.1; top.castShadow = true; top.receiveShadow = true;
+  mesh.add(top);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.16, len + 0.15),
+    new THREE.MeshBasicMaterial({ color: 0xff6a00 })); // borda brilhando de calor
+  rim.position.y = 0.05; mesh.add(rim);
+  mesh.userData.baseX = LANES[lane + 1];
+  mesh.position.z = z;
+  placeOnTrack(mesh);
+  scene.add(mesh);
+  lavaStones.push({ mesh, lane, z, len });
+}
+function endLava() {
+  state.lava = 0;
+  if (roadMat && TEX.road) { roadMat.map = TEX.road; roadMat.needsUpdate = true; }
+  lavaStones.splice(0).forEach((st) => scene.remove(st.mesh));
+}
+function updateLava(dt, move, t) {
+  if (state.lava <= 0) return;
+  // borbulha de vez em quando + textura da lava rolando com a pista
+  if (t > lavaBubbleAt) { lavaBubbleAt = t + 0.5 + Math.random() * 0.7; noise(0.22, 0.045, 420); }
+  if (move > 0 && TEX.lava) TEX.lava.offset.y += move * 22 / 180;
+  for (let i = lavaStones.length - 1; i >= 0; i--) {
+    const st = lavaStones[i];
+    st.z += move; st.mesh.position.z = st.z;
+    placeOnTrack(st.mesh);
+    if (st.z - st.len / 2 > 9) { scene.remove(st.mesh); lavaStones.splice(i, 1); }
+  }
+  lavaSpawnZ += move;
+  while (lavaSpawnZ > -96) { // pedras compridas com vão pulável entre elas
+    const len = 6.5 + Math.random() * 3;
+    const lane = Math.max(-1, Math.min(1,
+      lavaLastLane + Math.floor(Math.random() * 3) - 1));
+    lavaLastLane = lane;
+    const z = lavaSpawnZ - len / 2;
+    spawnLavaStone(lane, z, len);
+    lavaSpawnZ = z - len / 2 - (3.6 + Math.random() * 1.8); // vão de lava
+  }
+  // pisou na lava? (no chão, fora de pedra, sem voar/montado protegido)
+  if (state.running && state.y <= 0.05 && state.macaw <= 0 &&
+      state.corgiReturn <= 0 && state.rescue <= 0 && !state.caught) {
+    const onStone = lavaStones.some((st) =>
+      Math.abs(st.mesh.userData.baseX - state.laneX) < 1.05 &&
+      Math.abs(st.z) < st.len / 2 + 0.3);
+    if (!onStone && state.invuln <= 0) {
+      sfx.burn();
+      toast('🔥 Pisou na lava!', 1600);
+      trip(null); // escudo/capivara protegem dentro do trip
+    }
+  }
 }
 // Fogos de Artifício (5 moedas): explosão colorida na frente do corredor
 // empurra ele 500 metros pra trás (a distância diminui animado, sem ficar
@@ -3405,7 +3520,7 @@ function tick(now) {
     }
     // timers de efeito (congelam na janela de resgate)
     if (state.rescue <= 0)
-      ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','sloth','bow','invuln','stumble','boost','firstPerson','cheer']
+      ['shield','magnet','capy','slippery','quake','dark','hurricane','dino','sloth','lava','bow','invuln','stumble','boost','firstPerson','cheer']
         .forEach((k) => { if (state[k] > 0) state[k] = Math.max(0, state[k] - dt); });
     if (state.macaw > 0 && state.rescue <= 0 && !state.caught) {
       state.macaw -= dt;
@@ -3422,6 +3537,7 @@ function tick(now) {
     }
     if (state.dino <= 0 && state.dinoPerson) cancelDino(); // acabou os 10s: ele some
     if (state.sloth <= 0 && state.slothPerson) cancelSloth(); // acabou os 8s: ela some (pedra pousada fica)
+    if (state.lava <= 0 && lavaStones.length) endLava(); // acabou os 9s: pista volta ao normal
     // animação de largada: tapa na onça deitada, depois perseguição normal
     if (state.startIntro > 0 && !returning && !state.caught && state.rescue <= 0) {
       state.startIntro -= dt;
@@ -3458,7 +3574,8 @@ function tick(now) {
     // spawn
     if (!returning && !state.caught && state.rescue <= 0) {
       spawnTimer -= dt;
-      if (spawnTimer <= 0) {
+      if (spawnTimer <= 0 && state.lava > 0) spawnTimer = 0.4; // na lava, o desafio é a pedra
+      else if (spawnTimer <= 0) {
         // espaçamento em metros: continua justo mesmo correndo muito
         spawnTimer = (17 + Math.random() * 5) / state.speed;
         const lanesUsed = new Set();
@@ -3487,8 +3604,12 @@ function tick(now) {
   state.laneX += (LANES[state.lane + 1] - state.laneX) * Math.min(1, dt * laneSpeed);
   if (state.y > 0 || state.vy > 0) {
     state.y += state.vy * dt; state.vy -= 26 * dt;
-    if (state.y <= 0) { state.y = 0; state.vy = 0; noise(0.1, 0.05, 500); }
+    if (state.y <= 0) { state.y = 0; state.vy = 0; state.flip = 0; noise(0.1, 0.05, 500); }
   }
+  // mortal: giro completo durante o tempo de ar do pulo (~0,71s);
+  // deslizar no ar acelera o giro pra pousar de pé
+  if (state.flip > 0 && state.y > 0)
+    state.flip = Math.min(1, state.flip + dt / (state.vy < -6 ? 0.34 : 0.71));
   if (state.sliding > 0) state.sliding -= dt;
   runnerLiftY = macawLift(); // arara puxando ele pro céu
   let liftY = runnerLiftY, returnX = state.laneX, returnZ = 0;
@@ -3595,6 +3716,22 @@ function tick(now) {
   if (state.stumble > 0 && !panicK) { // tropeço: braços se debatendo
     armLZ += Math.sin(t * 26) * 0.4; armRZ -= Math.sin(t * 26) * 0.4;
   }
+  // mortal no ar: gira o pivô e alterna costas -> lado -> frente -> lado
+  const flipping = state.flip > 0 && state.y > 0.02 && state.macaw <= 0 &&
+    state.corgiReturn <= 0 && firstPersonK < 0.5;
+  if (flipGroup) {
+    flipGroup.rotation.x = flipping ? -state.flip * Math.PI * 2 : 0;
+    const deg = state.flip * 360;
+    const view = !flipping ? null
+      : deg < 45 || deg >= 315 ? 'costas'
+      : deg < 135 ? 'lado' : deg < 225 ? 'frente' : 'lado';
+    Object.keys(flipMeshes).forEach((k) => {
+      flipMeshes[k].visible = flipping && k === view;
+      if (k === 'lado') flipMeshes[k].scale.x = deg >= 225 && deg < 315 ? -1 : 1;
+      flipMeshes[k].material.opacity = 1 - firstPersonK;
+    });
+    Object.values(runnerParts).forEach((part) => { part.visible = !flipping; });
+  }
   if (runnerParts.legL) {
     runnerParts.legL.rotation.set(legLX, 0, legLZ); runnerParts.legL.scale.y = legLScale;
     runnerParts.legR.rotation.set(legRX, 0, legRZ); runnerParts.legR.scale.y = legRScale;
@@ -3660,6 +3797,7 @@ function tick(now) {
   updateSloth(dt, t); // preguiça do GG jogando pedras na faixa dele
   updateMacaw(dt, t); // arara do compartilhar voando com ele
   updateCheerSigns(dt, move, t); // plaquinha da torcida passando na beira da pista
+  updateLava(dt, move, t); // chão de lava do Capuz do Bem + pedras compridas
 
   // mundo andando: estrada E grama rolam na mesma velocidade do cenário
   // (antes só a estrada rolava e a grama ficava parada, dessincronizada).
