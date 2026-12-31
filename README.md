@@ -50,6 +50,14 @@ ajudam ou atrapalham.
   teto de 42 bem longe — rápido e tenso, mas ainda dá pra desviar
   (espaçamento dos obstáculos é em metros e a troca de faixa acelera
   junto). O campo de visão abre com a velocidade pra dar a sensação.
+- **Visual mais vivo**: cores mais saturadas, **céu em degradê com
+  sol e clarão no horizonte**, luz do sol mais quente com exposição
+  ajustada (ACES), **copas das árvores balançando com o vento** (mais
+  rápido conforme a corrida acelera), frutinhas/flores coloridas nas
+  copas, **poeira da estrada e folhinhas voando** no ar (um `Points`
+  só, reaproveitado) e **passarinhos cruzando o céu** ao longe — tudo
+  leve, mantendo o **teto de 30 FPS** da transmissão. Na mata fechada
+  o céu e a luz escurecem junto, como antes.
 - **Texturas desenhadas por código** (canvas, sem arquivo pesado):
   estrada de terra com trilhas, pedrinhas e rachaduras; grama com
   fiozinhos e florzinhas; casca e anéis nos troncos; pedra com musgo;
@@ -94,10 +102,15 @@ ajudam ou atrapalham.
 ## Personagem (imagem substituível)
 
 O personagem é a imagem **`public/img/personagem.png`** (a arte de
-costas que o Tahw mandou). O jogo recorta a arte em partes por máscara
-(corpo, braços e pernas) e anima a corrida de verdade: pernas e braços
-balançando em oposição, no ritmo da velocidade, com pose de pulo,
-deslize, tropeço e montaria. Pra trocar pela arte nova, é só substituir
+costas que o Tahw mandou), exibida **maior e mais encorpada** (mais
+presença na tela, sem tampar a pista — as faixas ficam a 2,2 de
+distância). O jogo recorta a arte em partes por máscara
+(corpo, braços e pernas) e anima a corrida de verdade: **braços e
+pernas na mesma frequência da passada** (a frequência sobe com a
+velocidade), braço em oposição à perna do mesmo lado, abrindo de leve
+pro lado e encolhendo quando vem pra frente (cotovelo dobrando),
+tronco girando contra o quadril a cada passada e corpo quicando no
+ritmo — com pose de pulo, deslize, tropeço e montaria. Pra trocar pela arte nova, é só substituir
 esse arquivo mantendo o nome e proporções parecidas (PNG com fundo
 transparente funciona melhor).
 
