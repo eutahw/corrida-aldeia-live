@@ -74,6 +74,9 @@ const state = {
 };
 const LIKE_GOAL = 100; // curtidas pra torcida entrar em ação
 const MACAW_DUR = 7; // segundos de voo da arara do compartilhar
+const MACAW_COOLDOWN_MS = 2 * 60 * 1000; // anti-spam: mesma pessoa, 1 arara a cada 2min
+const MACAW_QUEUE_MAX = 3; // fila de araras esperando: no máximo 3
+const macawLastShareAt = new Map(); // pessoa -> quando chamou a arara (relógio real, vale entre corridas)
 const LANES = [-2.2, 0, 2.2];
 let ws = null;
 
@@ -2254,7 +2257,10 @@ function updateDino(dt, t) {
 // Quem compartilha a live chama a arara: ela entra voando com a
 // plaquinha do nome, puxa o corredor pra cima e ele voa uns 7s
 // pegando mangas no céu, invencível, e desce de volta pra pista.
-// Compartilhou voando (ou fora da corrida): espera na fila.
+// Compartilhou voando (ou fora da corrida): espera na fila (máx. 3).
+// Trava anti-spam: a mesma pessoa só chama arara 1 vez a cada 2min —
+// compartilhar de novo nesse tempo é ignorado, sem mensagem repetida
+// e sem renovar o tempo. Pessoas diferentes valem normal.
 function canMacawFly() {
   return state.running && !state.over && state.macaw <= 0 &&
     state.rescue <= 0 && !state.caught && state.corgiReturn <= 0;
@@ -2262,13 +2268,22 @@ function canMacawFly() {
 function receiveShare(ev) {
   const person = { key: 'share', from: (ev && ev.from) || 'Visitante',
     avatar: (ev && ev.avatar) || null, uniqueId: (ev && ev.uniqueId) || null };
+  const isTest = !!(ev && ev.test); // botão do painel escondido: teste não entra na trava
+  const now = Date.now();
+  for (const [id, at] of macawLastShareAt)
+    if (now - at >= MACAW_COOLDOWN_MS) macawLastShareAt.delete(id); // limpa quem já liberou
+  const shareId = String(person.uniqueId || person.from).trim().toLowerCase();
+  if (!isTest && macawLastShareAt.has(shareId)) return; // spam: ignora calado, sem banner
+  processMacawQueue(); // quem já esperava na fila voa primeiro, sem furar a vez
   if (canMacawFly()) {
     showBanner(person, false);
     startMacawFlight(person);
   } else {
-    if (state.macawQueue.length < 20) state.macawQueue.push(person);
+    if (state.macawQueue.length >= MACAW_QUEUE_MAX) return; // fila cheia: ignora sem gastar o cooldown
+    state.macawQueue.push(person);
     showBanner(person, true); // guardado na fila, no quadradinho fosco
   }
+  if (!isTest) macawLastShareAt.set(shareId, now); // só conta quando a arara é chamada de verdade
   renderEffects();
 }
 function startMacawFlight(person) {
@@ -3648,7 +3663,7 @@ function buildGiftUI() {
       '<small>' + g.coins + ' moedas · ' + escapeHTML(g.desc) + '</small></span></div>';
   };
   const shareItem = '<div class="ticker-item"><span style="font-size:50px">🦜</span><span>Compartilhar' +
-    '<small>grátis · arara azul te puxa pra voar e pegar mangas no céu</small></span></div>';
+    '<small>grátis · arara azul te puxa pra voar e pegar mangas no céu · 1x a cada 2 min por pessoa</small></span></div>';
   const likesItem = '<div class="ticker-item"><span style="font-size:50px">❤️</span><span>Curtidas' +
     '<small>grátis · a cada 100 a torcida levanta a plaquinha VAI, TAHW! e ele fica rapidão por 5s</small></span></div>';
   const html = shareItem + likesItem + keys.map(item).join('');
@@ -3656,7 +3671,8 @@ function buildGiftUI() {
   els.rules.innerHTML =
     '<h4>🦜 Compartilhar a live</h4>' +
     '<div class="rule"><span style="font-size:22px">🦜</span><span><b>Compartilhar</b> (grátis) — ' +
-    'a arara azul com o nome de quem compartilhou te puxa pra voar por 7s pegando mangas no céu</span></div>' +
+    'a arara azul com o nome de quem compartilhou te puxa pra voar por 7s pegando mangas no céu ' +
+    '(1x a cada 2 min por pessoa)</span></div>' +
     '<div class="rule"><span style="font-size:22px">❤️</span><span><b>Curtidas</b> (grátis) — ' +
     'a cada 100 curtidas a torcida levanta a plaquinha “VAI, TAHW!” e ele fica rapidão por 5s</span></div>' +
     '<h4>💚 Presentes que ajudam</h4>' + keys.filter((k) => GIFTS[k].help).map((k) =>
@@ -3688,7 +3704,7 @@ function buildGiftUI() {
   if (shareBtn) shareBtn.addEventListener('click', () => {
     ensureAudio();
     if (!state.running) startRun();
-    receiveShare({ from: 'Teste', avatar: null, uniqueId: null });
+    receiveShare({ from: 'Teste', avatar: null, uniqueId: null, test: true });
   });
 }
 $('start-btn').addEventListener('click', startRun);
