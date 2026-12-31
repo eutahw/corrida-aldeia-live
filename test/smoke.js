@@ -24,6 +24,15 @@ assert(game.includes('state.lives = 3'), '3 vidas');
  .forEach((k) => assert(game.includes(k + ':'), 'presente ' + k));
 assert(game.includes('state.active.length < 3'), 'máx 3 efeitos ativos');
 assert(game.includes('state.chaos + 3'), 'caos enche 3% por presente');
+assert(game.includes('function spawnCrossingAnimal') && game.includes('crossVx'),
+  'invasão: bichos atravessam a pista de um lado pro outro');
+assert(game.includes('state.invasionSpawn = 1.15') && game.includes('state.invasionSide = -side'),
+  'invasão espaçada e alternando o lado, sempre dá pra desviar');
+assert(game.includes("spawnObstacle('animal', lane, z)") &&
+  game.includes('o.userData.baseX += o.userData.crossVx * dt'),
+  'bicho da invasão é obstáculo móvel nas faixas (tropeça ao encostar)');
+assert(game.includes('snake-seg-') && game.includes('cristas nas costas'),
+  'modelos de jacaré/onça/jiboia da invasão');
 assert(game.includes('avatarHTML'), 'fotinha em círculo');
 assert(html.includes('three.min.js'), 'Three.js via CDN');
 assert(!html.includes('eutahw') && !html.includes('cortes_ptx13'), 'handles fora da tela');
@@ -61,7 +70,12 @@ assert(game.includes('Math.min(42,'), 'teto de velocidade');
 assert(game.includes('targetFov'), 'FOV abre com a velocidade');
 // onça perseguidora
 assert(game.includes('function buildJaguar') && game.includes('TEX.jaguar'), 'onça com textura de rosetas');
-assert(game.includes('jaguarAppear(4.2, false)'), 'onça aparece no começo da corrida');
+assert(game.includes('function startJaguarIntro') && game.includes('startJaguarIntro(); // deitada dormindo'),
+  'largada: onça deitada dormindo, tapa e perseguição');
+assert(game.includes('INTRO_SLAP_AT') && game.includes('sfx.slap()') &&
+  game.includes('lieK'), 'tapa com som, onça acorda assustada e levanta');
+assert(game.includes('tapa na onça deitada: braço direito arma'),
+  'braço do corredor anima o tapa na largada');
 assert(game.includes('jaguarAppear(3.8, true)'), 'tropeço traz a onça de volta colada');
 assert(game.includes('state.jaguarThreat && state.jaguar > 0'), 'tropeçar de novo com ela colada = pega');
 assert(game.includes('function catchByJaguar') && game.includes('A onça te pegou'), 'bote final da onça');
@@ -99,8 +113,8 @@ assert(!game.includes("toast('🐆 A onça tá atrás"), 'sem frase da onça no 
 assert(game.includes('TEX.grass.offset.y += move * 30 / 180'), 'grama rola junto com o cenário');
 assert(game.includes('TEX.road.offset.y += move * 22 / 180'), 'estrada rola na velocidade do mundo');
 // mensagem de presente: quadradinho fosco ao lado da pista, com foto e nome
-assert(css.includes('#banner{position:absolute;left:calc(50% + 18px)'),
-  'banner de presente fica ao lado do centro da pista');
+assert(css.includes('#banner{position:absolute;left:auto;right:10px;top:15%'),
+  'banner de presente encostado na borda direita, fora da pista');
 assert(css.includes('backdrop-filter:blur(16px)') &&
   css.includes('-webkit-backdrop-filter:blur(16px)'),
   'banner de presente tem fundo desfocado (vidro fosco)');
@@ -121,8 +135,8 @@ assert(game.includes("showBanner(item, false, '💗 SALVOU!") &&
   game.includes("'💚 novo seguidor na aldeia!'"),
   'resgate e seguidor novo também passam pela fila de exibição');
 // avisos do jogo no mesmo quadradinho fosco, do ladinho e em fila
-assert(css.includes('#toast{position:absolute;left:calc(50% + 18px);top:18%'),
-  'aviso do jogo fica do ladinho da pista, fora do centro');
+assert(css.includes('#toast{position:absolute;left:auto;right:10px;top:15%'),
+  'aviso do jogo na borda direita, fora da pista e do macaco da esquerda');
 assert(css.includes('#toast{') && css.includes('backdrop-filter:blur(16px) saturate(1.35)'),
   'aviso do jogo tem fundo fosco desfocado igual ao presente');
 assert(game.includes('toastQueue.push') && game.includes('function processToastQueue') &&
@@ -138,8 +152,8 @@ assert(game.includes('function startCorgiReturn') && game.includes('function res
   game.includes('function finishCorgiReturn'), 'sequência de retorno do corgi');
 assert(game.includes('state.distance = 0; state.time = 0; state.seeds = 0; state.lives = 3;'),
   'corgi zera distância, tempo, mangas e vidas');
-assert(game.includes('jaguarAppear(4.2, false); // largada de novo'),
-  'onça volta a perseguir atrás na largada');
+assert(game.includes('startJaguarIntro(); // largada de novo'),
+  'largada de novo repete onça deitada + tapa + perseguição');
 assert(!game.includes('abduz') && !game.includes('abduziu'),
   'efeito antigo de abdução saiu');
 // coqueiro: sem chuva, agora é terremoto/tremedeira de 15s
