@@ -23,13 +23,13 @@ assert(game.includes('state.lives = 3'), '3 vidas');
  'fireworks','mini_dino','hood','donut','mustache','super_gg','coconut_tree','piranhas','galaxy']
  .forEach((k) => assert(game.includes(k + ':'), 'presente ' + k));
 assert(game.includes('state.active.length < 3'), 'máx 3 efeitos ativos');
-// pulo com mortal: giro completo alternando costas/lado/frente
-assert(game.includes('personagem_frente.png') && game.includes('personagem_lado.png') &&
-  fs.existsSync(path.join(root, 'public/img/personagem_frente.png')) &&
-  fs.existsSync(path.join(root, 'public/img/personagem_lado.png')),
-  'artes de frente e lado do mortal existem');
-assert(game.includes('state.flip = 0.0001') && game.includes('flipGroup.rotation.x') &&
-  game.includes("deg < 135 ? 'lado'"), 'mortal gira e alterna as artes no ar');
+// pulo normal, sem mortal (retirado a pedido do Tahw): sem giro e
+// sem alternar frente/lado/costas
+assert(!game.includes('personagem_frente.png') && !game.includes('personagem_lado.png') &&
+  !game.includes('flipGroup') && !game.includes('state.flip'),
+  'sem mortal no pulo: nada de giro nem artes frente/lado');
+assert(game.includes('state.vy = 9.2; state.sliding = 0; sfx.jump();'),
+  'pulo normal continua funcionando');
 // capuz do bem: chão de lava por 9s, pedras compridas, pisar queima
 assert(game.includes("hood:") && game.includes('dur:9') && game.includes('startLava') &&
   game.includes('spawnLavaStone') && game.includes('Pisou na lava'),
@@ -98,15 +98,14 @@ assert(html.includes('A onça tá atrás de você'), 'tela inicial conta da onç
 assert(game.includes('runnerParts') && game.includes('destination-out'), 'personagem recortado em partes');
 assert(game.includes('const strideFreq = 8.2 + state.speed * 0.4') &&
   game.includes('runPhase += dt * strideFreq'), 'frequência da passada/braços acompanha a velocidade');
-assert(game.includes('legLX = sw * 0.98') && game.includes('armLX = sw2 * 1.02') &&
-  game.includes('armRX = sw * 1.02'),
-  'braços bem marcados, na mesma fase/frequência das pernas e em oposição');
-assert(game.includes('const W = 2.14, H = 2.6, CY = 1.35'),
-  'personagem maior e mais encorpado, sem tampar a pista');
-assert(game.includes('runnerParts.body.rotation.y = Math.sin(runPhase) * 0.085'),
-  'tronco gira contra o quadril a cada passada');
-assert(game.includes('armLScale = 1 - Math.max(0, sw2) * 0.14'),
-  'braço encolhe vindo pra frente (cotovelo dobrando na passada)');
+assert(game.includes('legLX = sw * 0.98') && game.includes('armLX = sw2 * 0.78') &&
+  game.includes('armRX = sw * 0.78'),
+  'braços/pernas mexendo na passada, em oposição, amplitude original');
+assert(game.includes('const W = 1.9, H = 2.35, CY = 1.23'),
+  'personagem de volta ao tamanho original (sem encorpado)');
+assert(!game.includes('tronco gira contra o quadril') &&
+  game.includes('runnerParts.body.rotation.y = 0'),
+  'tronco sem girar contra o quadril');
 // capivara de montaria
 assert(game.includes('monta na capivara por 10s'), 'capivara é montaria por 10s');
 assert(game.includes('mountK') && game.includes('capyParts.legs'), 'montaria com galope animado');
@@ -655,24 +654,20 @@ assert(game.includes('ROAD_TINT[state.zone]') &&
   !game.includes('roadMat.color.lerp(new THREE.Color'),
   'blendZone sem Color novo por quadro');
 
-// visual mais vivo sem pesar: céu em degradê, vegetação balançando,
-// poeira/folhas e passarinhos — mantendo o teto de 30 FPS
-assert(game.includes('TEX.sky') && game.includes('céu em degradê atrás de tudo'),
-  'céu em degradê com sol atrás do horizonte');
-assert(game.includes('ACESFilmicToneMapping') && game.includes('toneMappingExposure = 1.09'),
-  'cor mais viva com exposição ajustada');
-assert(game.includes('swayParts') && game.includes('vegetação viva: copa balança com o vento'),
-  'copas das árvores balançam com o vento da corrida');
-assert(game.includes('function buildSkyLife') && game.includes('function updateSkyLife') &&
-  game.includes('new THREE.Points('),
-  'poeira/folhinhas no ar num Points só, reaproveitado');
-assert(game.includes('skyBirds') && game.includes('passarinhos longe cruzando o céu'),
-  'passarinhos cruzando o céu ao longe');
-assert(game.includes('updateSkyLife(dt, move, t)'),
-  'vida no ar atualiza no loop, sem alocar por quadro');
-// pacote diorama revertido a pedido do Tahw (textura feia): sem
-// canteiros/tufos/bambu/placa nem flores desfocadas nos cantos;
-// volta o visual vivo anterior, com desfoque leve de fundo
+// pacotes visuais revertidos a pedido do Tahw (diorama fofo e depois
+// o "mais bonito e vivo"): sem céu em degradê/sol, sem ACES, sem
+// vegetação balançando, sem poeira/folhinhas/passarinhos, sem
+// canteiros/tufos/bambu/placa nem flores desfocadas nos cantos.
+// Desfoque leve de fundo e teto de 30 FPS continuam.
+assert(!game.includes('TEX.sky') && !game.includes('céu em degradê'),
+  'sem céu em degradê com sol desenhado');
+assert(!game.includes('ACESFilmicToneMapping') && !game.includes('toneMappingExposure'),
+  'sem exposição ACES: luz/cor anteriores');
+assert(!game.includes('swayParts') && !game.includes('copa balança'),
+  'árvores paradas, sem vegetação balançando');
+assert(!game.includes('function buildSkyLife') && !game.includes('skyBirds') &&
+  !game.includes('ambientParticles'),
+  'sem poeira/folhinhas/passarinhos no ar');
 assert(!game.includes('TEX.flowerBed') && !game.includes('TEX.grassTuft') &&
   !game.includes('edgeDecor') && !game.includes('function makeBamboo') &&
   !game.includes('function makeSign') && !game.includes('TEX.bamboo') &&
@@ -680,12 +675,13 @@ assert(!game.includes('TEX.flowerBed') && !game.includes('TEX.grassTuft') &&
   'sem canteiros/tufos/bambu/placa do pacote diorama');
 assert(!css.includes('blur(26px)') && !css.includes('#vignette::before'),
   'sem véu/flores desfocadas nos cantos via CSS');
-assert(game.includes("cx.fillStyle = '#3f9e35'; cx.fillRect(0, 0, w, h)") &&
-  game.includes("cx.fillStyle = '#b5793f'; cx.fillRect(0, 0, w, h)"),
-  'grama/estrada de volta às cores vivas saturadas, com fundo pintado');
+assert(game.includes("cx.fillStyle = '#4c8a3d'; cx.fillRect(0, 0, w, h)") &&
+  game.includes("cx.fillStyle = '#a87648'; cx.fillRect(0, 0, w, h)"),
+  'grama/estrada de volta aos tons anteriores, com fundo pintado');
 assert(game.includes('desfoque leve de fundo') &&
   game.includes('new THREE.Fog(0x8fd4f5, 34, 108)'),
   'desfoque leve de fundo com névoa na cor do céu, pista/personagem nítidos');
+assert(game.includes('const TARGET_FPS = 30'), 'teto de 30 FPS mantido');
 
 const PORT = 3457;
 const child = spawn('node', ['server.js'], {
